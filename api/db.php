@@ -1,0 +1,219 @@
+<?php
+/**
+ * Portal Wali Gabungan — SQLite storage & ownership verification helpers.
+ */
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo !== null) return $pdo;
+
+    if (!is_dir(PORTAL_DATA_DIR)) {
+        @mkdir(PORTAL_DATA_DIR, 0755, true);
+    }
+
+    $pdo = new PDO('sqlite:' . PORTAL_DB_PATH, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
+    initSchema($pdo);
+    return $pdo;
+}
+
+function initSchema(PDO $pdo): void {
+    $pdo->exec('
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            role TEXT NOT NULL,
+            nama TEXT NOT NULL,
+            no_wa TEXT DEFAULT "",
+            password_hash TEXT NOT NULL,
+            password_changed INTEGER NOT NULL DEFAULT 0,
+            aktif INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS wali_children (
+            id TEXT PRIMARY KEY,
+            wali_id TEXT NOT NULL,
+            nis TEXT DEFAULT "",
+            nama_santri TEXT NOT NULL,
+            kelas TEXT DEFAULT "",
+            tahfidz_santri_id TEXT DEFAULT "",
+            keuangan_santri_id TEXT DEFAULT "",
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY (wali_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_children_wali ON wali_children(wali_id);
+        CREATE INDEX IF NOT EXISTS idx_children_nis ON wali_children(nis);
+
+        CREATE TABLE IF NOT EXISTS rate_limits (
+            k TEXT PRIMARY KEY,
+            cnt INTEGER NOT NULL,
+            reset_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS app_settings (
+            k TEXT PRIMARY KEY,
+            v TEXT NOT NULL
+        );
+    ');
+
+    seedInitialData($pdo);
+}
+
+function seedInitialData(PDO $pdo): void {
+    $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
+    if ($adminCount === 0) {
+        $now = date('c');
+        $adminUser = cfg('ADMIN_USERNAME', 'admin');
+        $adminPass = cfg('ADMIN_PASSWORD', 'admin123');
+        $stmt = $pdo->prepare('INSERT INTO users (id, username, role, nama, no_wa, password_hash, password_changed, aktif, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?)');
+        $stmt->execute([
+            uid('usr'),
+            $adminUser,
+            'admin',
+            'Administrator Pondok',
+            '',
+            password_hash($adminPass, PASSWORD_DEFAULT),
+            $now,
+            $now,
+        ]);
+    }
+
+    $defaults = [
+        'nama_pesantren' => 'Pondok Pesantren Ash-Shiddiq',
+        'subjudul' => 'Portal Wali Santri Terpadu',
+    ];
+    $stmt = $pdo->prepare('INSERT OR IGNORE INTO app_settings (k, v) VALUES (?, ?)');
+    foreach ($defaults as $k => $v) {
+        $stmt->execute([$k, $v]);
+    }
+}
+
+function getAppSettings(): array {
+    $rows = db()->query('SELECT k, v FROM app_settings')->fetchAll();
+    $out = [];
+    foreach ($rows as $r) $out[$r['k']] = $r['v'];
+    return $out;
+}
+
+function saveAppSettings(array $pairs): void {
+    $stmt = db()->prepare('INSERT INTO app_settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
+    foreach ($pairs as $k => $v) {
+        $stmt->execute([(string)$k, trim((string)$v)]);
+    }
+}
+
+function rateCheck(string $key, int $max, int $windowSec): bool {
+    $now = time();
+    $pdo = db();
+    $pdo->prepare('DELETE FROM rate_limits WHERE reset_at < ?')->execute([$now]);
+    $stmt = $pdo->prepare('SELECT cnt, reset_at FROM rate_limits WHERE k = ?');
+    $stmt->execute([$key]);
+    $row = $stmt->fetch();
+    if (!$row) return true;
+    return ((int)$row['cnt'] < $max) || ((int)$row['reset_at'] <= $now);
+}
+
+function rateHit(string $key, int $windowSec): void {
+    $now = time();
+    $pdo = db();
+    $stmt = $pdo->prepare('SELECT cnt, reset_at FROM rate_limits WHERE k = ?');
+    $stmt->execute([$key]);
+    $row = $stmt->fetch();
+    if (!$row || (int)$row['reset_at'] <= $now) {
+        $pdo->prepare('INSERT OR REPLACE INTO rate_limits (k, cnt, reset_at) VALUES (?, 1, ?)')
+            ->execute([$key, $now + $windowSec]);
+    } else {
+        $pdo->prepare('UPDATE rate_limits SET cnt = cnt + 1 WHERE k = ?')
+            ->execute([$key]);
+    }
+}
+
+function findUserForLogin(string $loginInput): ?array {
+    $clean = trim($loginInput);
+    if ($clean === '') return null;
+    $pdo = db();
+
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE username = ? LIMIT 1');
+    $stmt->execute([$clean]);
+    $row = $stmt->fetch();
+    if ($row) return $row;
+
+    $phone = normalizePhone($clean);
+    if ($phone !== '' && strlen($phone) >= 8) {
+        $stmt = $pdo->prepare("SELECT * FROM users WHERE role = 'wali' AND (no_wa = ? OR username = ?) LIMIT 1");
+        $stmt->execute([$phone, $phone]);
+        $row = $stmt->fetch();
+        if ($row) return $row;
+    }
+    return null;
+}
+
+function requireAuth(): array {
+    $tk = bearerToken();
+    if ($tk === '') err('Sesi tidak ditemukan. Silakan login.', 401);
+    $payload = verifyToken($tk);
+    if (!$payload) err('Sesi tidak valid atau kedaluwarsa. Silakan login kembali.', 401);
+
+    $stmt = db()->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$payload['uid']]);
+    $user = $stmt->fetch();
+    if (!$user || (int)$user['aktif'] !== 1) err('Akun tidak aktif atau tidak ditemukan.', 401);
+    return $user;
+}
+
+function requireAdmin(): array {
+    $user = requireAuth();
+    if ($user['role'] !== 'admin') err('Akses khusus admin.', 403);
+    return $user;
+}
+
+function publicUser(array $u): array {
+    return [
+        'id' => $u['id'],
+        'username' => $u['username'],
+        'role' => $u['role'],
+        'nama' => $u['nama'],
+        'no_wa' => $u['no_wa'],
+        'password_changed' => (bool)$u['password_changed'],
+        'aktif' => (bool)$u['aktif'],
+    ];
+}
+
+function getWaliChildren(string $waliId): array {
+    $stmt = db()->prepare('SELECT * FROM wali_children WHERE wali_id = ? ORDER BY nama_santri ASC');
+    $stmt->execute([$waliId]);
+    return $stmt->fetchAll();
+}
+
+/**
+ * Validasi isolasi data: wali HANYA boleh mengakses anak miliknya sendiri.
+ * Admin diperbolehkan memanggil endpoint wali hanya saat pratinjau lewat child_id valid.
+ */
+function assertWaliOwnsChild(array $user, string $childId): array {
+    $childId = trim($childId);
+    if ($user['role'] === 'wali') {
+        if ($childId === '') {
+            $children = getWaliChildren($user['id']);
+            if (!$children) err('Akun Anda belum terhubung ke data santri. Hubungi admin pondok.', 404);
+            return $children[0];
+        }
+        $stmt = db()->prepare('SELECT * FROM wali_children WHERE id = ? AND wali_id = ? LIMIT 1');
+        $stmt->execute([$childId, $user['id']]);
+        $row = $stmt->fetch();
+        if (!$row) err('Akses ditolak: santri tidak terdaftar pada akun wali ini.', 403);
+        return $row;
+    }
+
+    if ($childId === '') err('Parameter child_id wajib diisi.', 400);
+    $stmt = db()->prepare('SELECT * FROM wali_children WHERE id = ? LIMIT 1');
+    $stmt->execute([$childId]);
+    $row = $stmt->fetch();
+    if (!$row) err('Data anak tidak ditemukan.', 404);
+    return $row;
+}

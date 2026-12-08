@@ -1,0 +1,24 @@
+# Portal Wali Santri Terpadu (`portalwali`)
+
+Satu aplikasi web/PWA untuk wali santri agar dapat memantau **Tahfidz** (`tahfidz2.ponpesashiddiq.or.id`) dan **Keuangan** (`bendahara.ponpesashidsiq.or.id`) dalam satu login, dengan isolasi data ketat per anak.
+
+## Stack
+- **Backend:** PHP 8+ & SQLite (PDO) + Server-to-Server REST API (`cURL`)
+- **Frontend:** Vanilla HTML/CSS/JS + PWA (`manifest.json` & `sw.js`) — tanpa build step, siap deploy di VPS maupun shared hosting.
+
+## Keamanan & Isolasi Data
+1. Wali login sekali di Portal Wali (`POST api/index.php?action=login`, mendukung username atau No. WA).
+2. Setiap permintaan data (`overview`, `tahfidz`, `keuangan`, `keuangan_kepulangan`) **wajib memverifikasi di backend** (`assertWaliOwnsChild`) bahwa `child_id` benar-benar milik `wali_id` yang sedang login. Akses lintas anak ditolak `403 Forbidden`.
+3. Komunikasi dari Portal Wali ke server Tahfidzku dan server Keuangan dilakukan **server-to-server** menggunakan header rahasia `X-Portal-Key`, sehingga browser wali tidak pernah memegang kunci atau token internal kedua sistem.
+
+## Cara Setup
+1. Salin `api/.env.example` menjadi `api/.env` di `portalwali`.
+2. Buat kunci rahasia acak (minimal 32 karakter), misalnya:
+   ```bash
+   php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+   ```
+3. Pasang nilai `PORTAL_WALI_KEY` yang **sama** di:
+   - `/root/portalwali/api/.env` (`PORTAL_WALI_KEY=...`)
+   - `/root/tahfidz/api/.env` (`PORTAL_WALI_KEY=...`, atau file `/root/tahfidz/api/.portal_key`)
+   - `/root/Keuangan/data/.portal_key` (isi teks kuncinya saja, atau env `PORTAL_WALI_KEY`)
+4. Login sebagai admin di Portal Wali (`ADMIN_USERNAME` / `ADMIN_PASSWORD` dari `api/.env`), lalu buka tab **Sinkronisasi Santri** untuk mencocokkan santri dari Tahfidzku & Keuangan berdasarkan **NIS** dan membuat akun wali otomatis.

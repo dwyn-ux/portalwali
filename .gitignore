@@ -1,0 +1,8 @@
+api/.env
+api/.secret
+api/.portal_key
+api/error.log
+data/*.sqlite
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/.portal_key
