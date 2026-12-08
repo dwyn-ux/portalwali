@@ -1,6 +1,6 @@
 # Portal Wali Santri Terpadu (`portalwali`)
 
-Satu aplikasi web/PWA untuk wali santri agar dapat memantau **Tahfidz** (`tahfidz2.ponpesashiddiq.or.id`) dan **Keuangan** (`bendahara.ponpesashidsiq.or.id`) dalam satu login, dengan isolasi data ketat per anak.
+Satu aplikasi web/PWA untuk wali santri agar dapat memantau **Tahfidz** (`tahfidz2.ponpesashiddiq.or.id`) dan **Keuangan** (`bendahara.ponpesashiddiq.or.id`) dalam satu login, dengan isolasi data ketat per anak.
 
 ## Stack
 - **Backend:** PHP 8+ & SQLite (PDO) + Server-to-Server REST API (`cURL`)

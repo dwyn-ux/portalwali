@@ -46,7 +46,7 @@ if ($tz !== '') {
 define('PORTAL_DATA_DIR', dirname(__DIR__) . '/data');
 define('PORTAL_DB_PATH', PORTAL_DATA_DIR . '/portalwali.sqlite');
 define('TAHFIDZ_API_URL', rtrim(cfg('TAHFIDZ_API_URL', 'https://tahfidz2.ponpesashiddiq.or.id/api/index.php'), '/'));
-define('KEUANGAN_API_URL', rtrim(cfg('KEUANGAN_API_URL', 'https://bendahara.ponpesashidsiq.or.id/api.php'), '/'));
+define('KEUANGAN_API_URL', rtrim(cfg('KEUANGAN_API_URL', 'https://bendahara.ponpesashiddiq.or.id/api.php'), '/'));
 define('PORTAL_WALI_KEY', cfg('PORTAL_WALI_KEY', ''));
 define('DEFAULT_WALI_PASSWORD', cfg('DEFAULT_WALI_PASSWORD', '12345678'));
 
