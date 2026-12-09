@@ -11942,6 +11942,22 @@ function waliBarisTagihan(r, bisaKlik) {
 }
 
 /* ---------------- Beranda ---------------- */
+/* Pintasan cepat — dipakai Beranda & halaman Keuangan (urutan & isi sama) */
+const WALI_MENU_CEPAT = [
+  { ico: '🧾', judul: 'Biaya Tagihan', sub: 'Tagihan & tunggakan', href: '#/wali/tagihan' },
+  { ico: '🪙', judul: 'Mutasi Uang Saku', sub: 'Masuk & keluar', akun: 'uang-saku' },
+  { ico: '🏦', judul: 'Mutasi Tabungan', sub: 'Setoran & penarikan', akun: 'tabungan' },
+  { ico: '📄', judul: 'Mutasi Tagihan Lain', sub: 'Penerimaan & kembali', akun: 'tagihan-lain' },
+  { ico: '📜', judul: 'Riwayat Pembayaran', sub: 'Semua pembayaran', href: '#/wali/riwayat' },
+  { ico: '🎫', judul: 'Kartu Kepulangan', sub: 'Unduh kartu kepulangan', href: '#/wali/kepulangan' }
+];
+function waliMenuHTML() {
+  return WALI_MENU_CEPAT.map(m => m.href
+    ? `<a class="wali-menu-item" href="${m.href}"><span class="wali-menu-ico">${m.ico}</span><strong>${m.judul}</strong><span>${m.sub}</span></a>`
+    : `<button class="wali-menu-item" type="button" data-akun-menu="${m.akun}"><span class="wali-menu-ico">${m.ico}</span><strong>${m.judul}</strong><span>${m.sub}</span></button>`
+  ).join('');
+}
+
 async function waliBeranda() {
   waliMuat();
   let d;
@@ -11954,17 +11970,7 @@ async function waliBeranda() {
       <strong>${fmt(saldo[a.key] || 0)}</strong>
     </div>`).join('');
   const rowsTunggak = (tg.rows || []).slice(0, 3).map(r => waliBarisTagihan(r, true)).join('');
-  const menuCepat = [
-    { ico: '🧾', judul: 'Biaya Tagihan', sub: 'Tagihan & tunggakan', href: '#/wali/tagihan' },
-    { ico: '🪙', judul: 'Mutasi Uang Saku', sub: 'Masuk & keluar', akun: 'uang-saku' },
-    { ico: '🏦', judul: 'Mutasi Tabungan', sub: 'Setoran & penarikan', akun: 'tabungan' },
-    { ico: '📄', judul: 'Mutasi Tagihan Lain', sub: 'Penerimaan & kembali', akun: 'tagihan-lain' },
-    { ico: '📜', judul: 'Riwayat Pembayaran', sub: 'Semua pembayaran', href: '#/wali/riwayat' },
-    { ico: '🎫', judul: 'Kartu Kepulangan', sub: 'Unduh kartu kepulangan', href: '#/wali/kepulangan' }
-  ].map(m => m.href
-    ? `<a class="wali-menu-item" href="${m.href}"><span class="wali-menu-ico">${m.ico}</span><strong>${m.judul}</strong><span>${m.sub}</span></a>`
-    : `<button class="wali-menu-item" type="button" data-akun-menu="${m.akun}"><span class="wali-menu-ico">${m.ico}</span><strong>${m.judul}</strong><span>${m.sub}</span></button>`
-  ).join('');
+  const menuCepat = waliMenuHTML();
 
   c.innerHTML = `
     <div class="wali-hero">
@@ -12001,6 +12007,41 @@ async function waliBeranda() {
   waliPasangSandi();
   $$('[data-akun-menu]', c).forEach(b => b.onclick = () => { WALI_STATE.akun = b.dataset.akunMenu; location.hash = '#/wali/mutasi'; });
   $$('[data-tag]', c).forEach(el => el.onclick = () => waliRiwayat(d.tunggakan.rows.find(r => r.id === el.dataset.tag)));
+}
+
+/* ---------------- Keuangan (saldo 3 akun + pintasan) ----------------
+   Tampilan disamakan persis dengan Beranda: kartu hero Assalamu'alaikum,
+   3 kartu saldo (Uang Saku / Tabungan / Tagihan Lain) dan 6 pintasan —
+   termasuk Kartu Kepulangan. Hanya menampilkan, tidak mengubah data. */
+async function waliKeuanganHalaman() {
+  waliMuat();
+  let d;
+  try { d = await waliAmbil('ringkas'); } catch (e) { return waliGagal(e); }
+  const c = $('#waliContent');
+  const s = d.santri || {}, saldo = d.saldo || {};
+  const kartuSaldo = WALI_AKUN.map(a => `
+    <div class="wali-saldo">
+      <span class="wali-saldo-nama">${a.nama}</span>
+      <strong>${fmt(saldo[a.key] || 0)}</strong>
+    </div>`).join('');
+
+  c.innerHTML = `
+    <div class="wali-hero">
+      <div>
+        <span class="wali-hero-label">Assalamu'alaikum</span>
+        <strong>${esc(s.nama || SESI.nama || '')}</strong>
+        <span class="wali-hero-sub">${esc(s.kelas || '')}${s.asrama ? ' · ' + esc(s.asrama) : ''}${s.nis ? ' · NIS ' + esc(s.nis) : ''}</span>
+      </div>
+      <span class="badge ${s.status === 'aktif' ? 'aktif' : 'cuti'}">${esc(s.status || '-')}</span>
+    </div>
+
+    <div class="wali-saldo-grid">${kartuSaldo}</div>
+
+    <div class="wali-menu">${waliMenuHTML()}</div>
+
+    <p class="wali-footer muted">Data diperbarui langsung dari pesantren · akun <strong>${esc(SESI.username || '')}</strong></p>
+  `;
+  $$('[data-akun-menu]', c).forEach(b => b.onclick = () => { WALI_STATE.akun = b.dataset.akunMenu; location.hash = '#/wali/mutasi'; });
 }
 
 /* ---------------- Tagihan ---------------- */
@@ -12601,6 +12642,7 @@ function waliAkun() {
 
 const WALI_ROUTES = {
   'wali': waliBeranda,
+  'wali/keuangan': waliKeuanganHalaman,
   'wali/tagihan': waliTagihan,
   'wali/mutasi': waliMutasi,
   'wali/riwayat': waliRiwayatHalaman,

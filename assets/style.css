@@ -1863,7 +1863,7 @@ tbody tr:hover td.rc-belum { background: #fee2e2; }
 .wali-body .card { margin-top: 0; }
 .wali-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   background: rgba(255, 255, 255, .97); backdrop-filter: blur(8px);
   border-top: 1px solid var(--border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   box-shadow: 0 -4px 16px rgba(15, 36, 64, .12);
