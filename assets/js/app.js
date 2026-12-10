@@ -22,6 +22,7 @@ const state = {
   keuData: {},
   keuYears: [],
   adminSync: null,
+  syncFilter: 'semua',
   adminWaliList: [],
   previewChild: null,
   deferredPrompt: null,
@@ -1433,6 +1434,15 @@ function renderAdmin() {
             <div class="search-box">${icon('search', 16)}<input class="input" id="syncSearch" type="search" placeholder="Cari santri: nama, NIS, kelas, no. WA wali…" aria-label="Cari santri" oninput="filterAdminRows('sync', this.value)" /></div>
             <span class="muted" id="syncCount" style="font-size:12px;white-space:nowrap">${rows.length} santri</span>
           </div>
+          <div class="filter-chips" role="tablist" aria-label="Filter status sinkronisasi">
+            ${[
+              ['semua', 'Semua', rows.length, ''],
+              ['belum', 'Belum Terhubung', rows.filter((r) => !r.already_linked).length, 'warn'],
+              ['terhubung', 'Sudah Terhubung', rows.filter((r) => r.already_linked).length, ''],
+              ['belum-cocok', 'Belum Cocok di Keuangan', rows.filter((r) => !r.keuangan_santri_id).length, 'warn'],
+              ['belum-wa', 'Belum Ada No. WA', rows.filter((r) => !r.no_wa_wali).length, 'warn'],
+            ].map(([k, lbl, n, cls]) => `<button type="button" role="tab" aria-selected="${state.syncFilter === k}" data-sf="${k}" class="filter-chip ${cls} ${state.syncFilter === k ? 'active' : ''}" onclick="setSyncFilter('${k}')"><span>${lbl}</span><span class="fc-n">${n}</span></button>`).join('')}
+          </div>
           <div class="table-wrap table-responsive">
             <table id="syncTable">
               <thead>
@@ -1447,7 +1457,7 @@ function renderAdmin() {
               </thead>
               <tbody>
                 ${rows.map((r, idx) => `
-                  <tr data-hay="${escAttr(`${r.nis || ''} ${r.nama_santri || ''} ${r.kelas || ''} ${r.keuangan_nama || ''} ${r.no_wa_wali || ''}`.toLowerCase())}">
+                  <tr data-hay="${escAttr(`${r.nis || ''} ${r.nama_santri || ''} ${r.kelas || ''} ${r.keuangan_nama || ''} ${r.no_wa_wali || ''}`.toLowerCase())}" data-linked="${r.already_linked ? '1' : '0'}" data-matched="${r.keuangan_santri_id ? '1' : '0'}" data-haswa="${r.no_wa_wali ? '1' : '0'}">
                     <td data-label="Pilih"><input type="checkbox" class="sync-cb" data-idx="${idx}" aria-label="Pilih ${esc(r.nama_santri)}" ${r.no_wa_wali ? 'checked' : ''} /></td>
                     <td data-label="NIS" class="num">${esc(r.nis || '-')}</td>
                     <td data-label="Santri"><div><strong>${esc(r.nama_santri)}</strong><div class="muted" style="font-size:11px">${esc(r.kelas)}</div></div></td>
@@ -1805,9 +1815,11 @@ window.exitPreview = () => {
 };
 
 /* Pencarian admin: saring baris tabel langsung di DOM (tanpa render ulang,
-   fokus ketik tetap) berdasarkan data-hay tiap baris. */
+   fokus ketik tetap) berdasarkan data-hay tiap baris. Untuk Sinkronisasi,
+   hasil pencarian digabung dengan filter status (chip). */
 window.filterAdminRows = (kind, q) => {
-  const tbl = document.querySelector(kind === 'sync' ? '#syncTable' : '#waliTable');
+  if (kind === 'sync') { applySyncFilter(); return; }
+  const tbl = document.querySelector('#waliTable');
   if (!tbl) return;
   const query = String(q || '').trim().toLowerCase();
   let visible = 0;
@@ -1820,9 +1832,46 @@ window.filterAdminRows = (kind, q) => {
   });
   const msg = tbl.querySelector('tbody tr.row-empty-msg');
   if (msg) msg.style.display = (query && visible === 0 && total > 0) ? '' : 'none';
-  const cnt = document.getElementById(kind === 'sync' ? 'syncCount' : 'waliCount');
-  if (cnt) cnt.textContent = query ? `${visible} dari ${total} tampil` : `${total} ${kind === 'sync' ? 'santri' : 'akun'}`;
+  const cnt = document.getElementById('waliCount');
+  if (cnt) cnt.textContent = query ? `${visible} dari ${total} tampil` : `${total} akun`;
 };
+
+window.setSyncFilter = (f) => {
+  state.syncFilter = f;
+  document.querySelectorAll('.filter-chip').forEach((chip) => {
+    const on = chip.dataset.sf === f;
+    chip.classList.toggle('active', on);
+    chip.setAttribute('aria-selected', String(on));
+  });
+  applySyncFilter();
+};
+
+function applySyncFilter() {
+  const tbl = document.querySelector('#syncTable');
+  if (!tbl) return;
+  const query = String(document.getElementById('syncSearch')?.value || '').trim().toLowerCase();
+  const f = state.syncFilter || 'semua';
+  const passStatus = (tr) => {
+    if (f === 'belum') return tr.dataset.linked !== '1';
+    if (f === 'terhubung') return tr.dataset.linked === '1';
+    if (f === 'belum-cocok') return tr.dataset.matched !== '1';
+    if (f === 'belum-wa') return tr.dataset.haswa !== '1';
+    return true;
+  };
+  let visible = 0;
+  let total = 0;
+  tbl.querySelectorAll('tbody tr[data-hay]').forEach((tr) => {
+    total++;
+    const show = (!query || (tr.dataset.hay || '').includes(query)) && passStatus(tr);
+    tr.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+  const msg = tbl.querySelector('tbody tr.row-empty-msg');
+  const anyFilter = query !== '' || f !== 'semua';
+  if (msg) msg.style.display = (anyFilter && visible === 0 && total > 0) ? '' : 'none';
+  const cnt = document.getElementById('syncCount');
+  if (cnt) cnt.textContent = anyFilter ? `${visible} dari ${total} tampil` : `${total} santri`;
+}
 
 function rowVisible(el) {
   const tr = el.closest('tr');

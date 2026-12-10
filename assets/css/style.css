@@ -1610,6 +1610,37 @@ tr:last-child td {
 }
 .search-box .input { width: 100%; padding-left: 37px; }
 
+/* Chip filter status (Sinkronisasi) */
+.filter-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+
+.filter-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 34px; padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-family: inherit; font-size: 12.5px; font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.filter-chip .fc-n {
+  background: var(--surface-muted); color: var(--ink-secondary);
+  border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-chip:hover { border-color: var(--primary); }
+
+.filter-chip.warn { border-color: #d97706; color: #92400e; background: #fef3c7; }
+.filter-chip.warn .fc-n { background: #fde68a; color: #92400e; }
+
+.filter-chip.active { background: var(--primary); border-color: var(--primary-dark); color: #ffffff; }
+.filter-chip.active .fc-n { background: rgba(255,255,255,0.28); color: #ffffff; }
+.filter-chip.warn.active { background: #d97706; border-color: #b45309; color: #ffffff; }
+.filter-chip.warn.active .fc-n { background: rgba(255,255,255,0.28); color: #ffffff; }
+
 .name-alert { margin-bottom: 12px; align-items: center; }
 .name-alert .btn { margin-left: auto; flex-shrink: 0; }
 
