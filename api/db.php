@@ -156,14 +156,14 @@ function findUserForLogin(string $loginInput): ?array {
 
 function requireAuth(): array {
     $tk = bearerToken();
-    if ($tk === '') err('Sesi tidak ditemukan. Silakan login.', 401);
+    if ($tk === '') err('Sesi tidak ditemukan. Silakan login.', 401, 'session_expired');
     $payload = verifyToken($tk);
-    if (!$payload) err('Sesi tidak valid atau kedaluwarsa. Silakan login kembali.', 401);
+    if (!$payload) err('Sesi tidak valid atau kedaluwarsa. Silakan login kembali.', 401, 'session_expired');
 
     $stmt = db()->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$payload['uid']]);
     $user = $stmt->fetch();
-    if (!$user || (int)$user['aktif'] !== 1) err('Akun tidak aktif atau tidak ditemukan.', 401);
+    if (!$user || (int)$user['aktif'] !== 1) err('Akun tidak aktif atau tidak ditemukan.', 401, 'session_expired');
     return $user;
 }
 

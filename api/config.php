@@ -94,8 +94,13 @@ function send($data, int $code = 200): void {
     exit;
 }
 
-function err(string $msg, int $code = 400): void {
-    send(['error' => $msg], $code);
+function err(string $msg, int $code = 400, ?string $errCode = null): void {
+    $body = ['error' => $msg];
+    // Kode mesin hanya untuk kegagalan sesi Portal sendiri (requireAuth).
+    // Frontend HANYA logout pada 401 berkode ini — 401 dari server upstream
+    // (mis. kunci Keuangan tidak cocok) tidak boleh mengakhiri sesi wali.
+    if ($errCode !== null && $errCode !== '') $body['code'] = $errCode;
+    send($body, $code);
 }
 
 function body(): array {

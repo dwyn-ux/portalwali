@@ -109,7 +109,7 @@ const FLAT_ICONS = {
   messageSquare: '<path fill="#f43f5e" d="M7 16.4 5.8 21l5.6-3.6Z"/><path fill="#f43f5e" d="M4 4h16a2.4 2.4 0 0 1 2.4 2.4v8.2A2.4 2.4 0 0 1 20 17H8.4L4 20.6V6.4A2.4 2.4 0 0 1 6.4 4Z"/><rect fill="#ffffff" x="6.8" y="7.4" width="10.4" height="1.9" rx=".95"/><rect fill="#ffffff" x="6.8" y="11" width="6.8" height="1.9" rx=".95"/>',
   receipt: '<path fill="#f59e0b" d="M6 2.8h12v15.6l-2-1.6-2 1.6-2-1.6-2 1.6-2-1.6-2 1.6Z"/><rect fill="#fff7ed" x="8.6" y="6" width="6.8" height="1.8" rx=".9"/><rect fill="#fff7ed" x="8.6" y="9.4" width="6.8" height="1.8" rx=".9"/><rect fill="#fff7ed" x="8.6" y="12.8" width="4.2" height="1.8" rx=".9"/>',
   coins: '<circle fill="#d97706" cx="9" cy="9" r="5.8"/><circle fill="#f59e0b" cx="14" cy="14.4" r="6.4"/><circle fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="2.2 2" cx="14" cy="14.4" r="3.8"/>',
-  landmark: '<polygon fill="#0369a1" points="12,2.8 21.6,8.2 2.4,8.2"/><rect fill="#0284c7" x="3.4" y="9.4" width="17.2" height="2.1" rx="1"/><rect fill="#38bdf8" x="5.4" y="12.6" width="2.2" height="6.6"/><rect fill="#38bdf8" x="10.9" y="12.6" width="2.2" height="6.6"/><rect fill="#38bdf8" x="16.4" y="12.6" width="2.2" height="6.6"/><rect fill="#0369a1" x="2.8" y="20" width="18.4" height="2.2" rx="1.1"/>',
+  landmark: '<polygon fill="#047857" points="12,2.6 22,8.4 2,8.4"/><circle fill="#f59e0b" cx="12" cy="6.7" r="1.35"/><rect fill="#065f46" x="2.6" y="9.6" width="18.8" height="2" rx="1"/><rect fill="#059669" x="4.7" y="12.8" width="2.2" height="6.4"/><rect fill="#059669" x="9.5" y="12.8" width="2.2" height="6.4"/><rect fill="#059669" x="14.3" y="12.8" width="2.2" height="6.4"/><rect fill="#059669" x="19.1" y="12.8" width="2.2" height="6.4"/><rect fill="#064e3b" x="2.2" y="20.3" width="19.6" height="2.2" rx="1.1"/>',
   fileText: '<path fill="#6366f1" d="M6.4 2.4h7.2l4.8 4.8v14.4a1.8 1.8 0 0 1-1.8 1.8H6.4Z"/><path fill="#c7d2fe" d="M13.6 2.4v4.8h4.8Z"/><rect fill="#ffffff" x="8.8" y="10.4" width="6.4" height="1.8" rx=".9"/><rect fill="#ffffff" x="8.8" y="13.8" width="6.4" height="1.8" rx=".9"/><rect fill="#ffffff" x="8.8" y="17.2" width="4" height="1.8" rx=".9"/>',
   history: '<path d="M4.6 9.8a8.4 8.4 0 0 1 13.6-3.4" fill="none" stroke="#65a30d" stroke-width="2.6" stroke-linecap="round"/><polygon fill="#65a30d" points="18.6,3.2 18.8,7.4 14.8,6.4"/><circle fill="#65a30d" cx="12" cy="13.4" r="8"/><circle fill="#ecfcc5" cx="12" cy="13.4" r="5.6"/><path d="M12 13.4V10M12 13.4l2.6 1.7" stroke="#3f6212" stroke-width="2" stroke-linecap="round" fill="none"/>',
   ticket: '<rect fill="#f43f5e" x="2" y="6.6" width="20" height="10.8" rx="3"/><path d="M15.4 7.4v9.2" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="2.4 2.2" stroke-linecap="round"/><circle fill="#ffffff" cx="7.6" cy="12" r="2.5"/><rect fill="#ffffff" x="11" y="10" width="2.6" height="1.6" rx=".8"/><rect fill="#ffffff" x="11" y="12.8" width="2.6" height="1.6" rx=".8"/>',
@@ -129,7 +129,9 @@ function flatIcon(name, size = 22) {
    perlu file terpisah untuk "besok kalau ada notif". */
 function logoUrl() {
   const logo = String(state.settings.logo || '').trim();
-  if (!logo) return 'assets/img/logo.png';
+  // Tanpa logo kustom: pakai ikon aplikasi (motif bank) — file logo.png lama
+  // ternyata screenshot dashboard dan tidak terbaca sebagai logo di 56px.
+  if (!logo) return 'assets/img/icon-192.png';
   const v = String(state.settings.logo_v || '').trim();
   return v ? `${logo}?v=${encodeURIComponent(v)}` : logo;
 }
@@ -276,12 +278,19 @@ async function apiFetch(action, opts = {}) {
   });
 
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && action !== 'login') {
+  // Logout HANYA bila sesi Portal sendiri yang berakhir (backend menandainya
+  // code=session_expired). Kegagalan server lain — mis. server Keuangan
+  // menolak kunci server-to-server — tampil sebagai pesan error di menu
+  // terkait, tidak boleh mengeluarkan wali dari aplikasi.
+  if (res.status === 401 && action !== 'login' && data.code === 'session_expired') {
     logout(true);
     throw new Error(data.error || 'Sesi berakhir');
   }
   if (!res.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    if (data.code) err.code = data.code;
+    throw err;
   }
   return data;
 }
@@ -380,6 +389,7 @@ async function loadTahfidz() {
 async function loadKeuangan(sub = state.keuSub) {
   const ch = activeChild();
   if (!ch) return;
+  delete state.keuData[`err:${sub}`]; // error percobaan sebelumnya jangan menutupi data hasil retry
   try {
     if (!state.keuYears.length) {
       apiFetch('keuangan', { params: { child_id: ch.id, sub: 'tahun' } })
@@ -397,6 +407,7 @@ async function loadKeuangan(sub = state.keuSub) {
     params.sub = apiSub;
     const res = await apiFetch('keuangan', { params });
     const cacheKey = sub === 'mutasi' ? `mutasi:${state.keuAkun}` : apiSub;
+    delete state.keuData[`err:${sub}`];
     state.keuData[cacheKey] = res.keuangan;
     render();
   } catch (e) {
@@ -1525,7 +1536,7 @@ function renderWaliKeuangan() {
     <button type="button" class="btn btn-outline btn-back-full" style="margin-bottom:14px" onclick="closeKeuSub()">${icon('arrowLeft', 15)}<span>Kembali ke Menu Keuangan</span></button>` : `
     <div class="card">
       <div class="card-header">
-        <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('wallet', 22)}</span><span>Menu Keuangan</span></h2>
+        <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('landmark', 22)}</span><span>Menu Keuangan</span></h2>
         ${yearSelect}
       </div>
       <div class="menu-grid">
@@ -1781,7 +1792,7 @@ function renderBottomNav() {
   const items = [
     ['beranda', 'home', 'Beranda'],
     ['tahfidz', 'book', 'Tahfidz'],
-    ['keuangan', 'wallet', 'Keuangan'],
+    ['keuangan', 'landmark', 'Keuangan'],
     ['akun', 'user', 'Akun'],
   ];
   return `
@@ -1958,7 +1969,7 @@ function bindAppEvents() {
           body: fd,
         });
         const data = await res.json().catch(() => ({}));
-        if (res.status === 401) { logout(true); throw new Error(data.error || 'Sesi berakhir'); }
+        if (res.status === 401 && data.code === 'session_expired') { logout(true); throw new Error(data.error || 'Sesi berakhir'); }
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         if (data.settings) state.settings = { ...state.settings, ...data.settings };
         applyAppIcons();

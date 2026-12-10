@@ -216,7 +216,7 @@ try {
            file-file yang memang publik statis di server Keuangan. */
         case 'keu_image':
             $tk = (string)($_GET['tk'] ?? '');
-            if ($tk === '' || !verifyToken($tk)) err('Sesi tidak valid.', 401);
+            if ($tk === '' || !verifyToken($tk)) err('Sesi tidak valid.', 401, 'session_expired');
             $path = str_replace('\\', '/', trim((string)($_GET['path'] ?? '')));
             if (!preg_match('#^assets/img/[A-Za-z0-9._-]+$#', $path)
                 || !preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $path)) {
@@ -272,7 +272,7 @@ try {
             $u = requireAuth();
             $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
             $res = fetchTahfidzWaliData($child);
-            if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data tahfidz.', $res['status'] ?: 502);
+            if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data tahfidz.', safeUpstreamStatus($res));
             send([
                 'child' => $child,
                 'tahfidz' => $res['data'],
@@ -291,7 +291,7 @@ try {
                 if (isset($_GET[$k]) && $_GET[$k] !== '') $query[$k] = (string)$_GET[$k];
             }
             $res = fetchKeuanganWali($child, $sub, $query);
-            if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data keuangan.', $res['status'] ?: 502);
+            if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data keuangan.', safeUpstreamStatus($res));
             send(absolutizeProfilImages([
                 'child' => $child,
                 'keuangan' => $res['data'],
@@ -305,7 +305,7 @@ try {
             $b = body();
             $tahun = trim((string)($_GET['tahun'] ?? ''));
             $res = fetchKeuanganWali($child, 'kepulangan', $tahun !== '' ? ['tahun' => $tahun] : [], $b);
-            if (!$res['ok']) err($res['error'] ?? 'Gagal menyimpan data kepulangan.', $res['status'] ?: 400);
+            if (!$res['ok']) err($res['error'] ?? 'Gagal menyimpan data kepulangan.', safeUpstreamStatus($res, 400));
             send(absolutizeProfilImages([
                 'child' => $child,
                 'kepulangan' => $res['data'],
@@ -808,6 +808,16 @@ function generateAppIcons(string $srcFile, string $mime, string $imgDir): bool {
     imagedestroy($maskable);
     imagedestroy($src);
     return $ok;
+}
+
+/* Status HTTP yang aman diteruskan ke browser untuk kegagalan upstream.
+   401/403 upstream (kunci server-to-server ditolak) TIDAK boleh sampai ke
+   frontend sebagai 401: itu tampak seperti sesi Portal kedaluwarsa dan
+   dulu membuat wali langsung ter-logout saat membuka menu Keuangan. */
+function safeUpstreamStatus(array $res, int $fallback = 502): int {
+    $status = (int)($res['status'] ?? 0);
+    if ($status === 401 || $status === 403) return 502;
+    return $status > 0 ? $status : $fallback;
 }
 
 function normalizeName(string $name): string {

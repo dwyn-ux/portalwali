@@ -72,6 +72,31 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
     $errMsg = is_array($decoded) && !empty($decoded['error'])
         ? (string)$decoded['error']
         : ('Upstream error HTTP ' . $status);
+
+    /* 401/403 dari server upstream adalah kegagalan kunci server-to-server
+       (X-Portal-Key), BUKAN sesi wali di Portal. Jangan pernah meneruskannya
+       apa adanya ke browser: frontend lama logout pada setiap HTTP 401,
+       sehingga menu Keuangan yang upstream-nya menolak kunci langsung
+       mengeluarkan wali. Petakan ke 502 + pesan yang bisa ditindaklanjuti
+       admin, dan catat status asli ke log server. */
+    if ($status === 401 || $status === 403) {
+        $host = (string)(parse_url($url, PHP_URL_HOST) ?: $url);
+        error_log('[portalwali] upstream menolak akses HTTP ' . $status . ' dari ' . $host
+            . ' — periksa PORTAL_WALI_KEY Portal vs kunci di server tujuan');
+        $label = stripos($host, 'bendahara') !== false || stripos($url, 'p=wali') !== false
+            ? 'server Keuangan'
+            : 'server tujuan';
+        return [
+            'ok' => false,
+            'status' => 502,
+            'upstream_status' => $status,
+            'data' => $decoded,
+            'error' => 'Koneksi ke ' . $label . ' ditolak (kunci server belum cocok). '
+                . 'Data ' . ($label === 'server Keuangan' ? 'keuangan' : 'tahfidz')
+                . ' belum bisa dimuat — hubungi admin pondok.',
+        ];
+    }
+
     return ['ok' => false, 'status' => $status ?: 502, 'data' => $decoded, 'error' => $errMsg];
 }
 
