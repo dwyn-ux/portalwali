@@ -672,6 +672,40 @@ function menuTileHtml(onclick, icoName, label, sub, tone, active = false) {
     </button>`;
 }
 
+/* Nama wali masih bawaan/dummy? (hasil fallback sinkronisasi "Wali {nama anak}",
+   atau isian generik seperti "Bpk Fulan") — harus diganti lewat Edit Profil. */
+function isPlaceholderWaliName() {
+  if (state.user?.role !== 'wali') return false;
+  const nama = String(state.user?.nama || '').trim();
+  if (!nama) return true;
+  const low = nama.toLowerCase();
+  if (low === 'wali') return true;
+  if (/^(bpk|ibu|bapak)\.?\s+(fulan|xxx|nama wali|orang tua|wali santri|test|belum)\b/i.test(low)) return true;
+  if (/^(fulan|xxx|belum diisi|orang tua santri|nama wali)$/i.test(low)) return true;
+  const m = low.match(/^wali\s+(.+)$/);
+  if (m) {
+    const rest = m[1].trim();
+    if (state.children.some((c) => String(c.nama_santri || '').trim().toLowerCase() === rest)) return true;
+  }
+  return false;
+}
+
+function renderNameAlert() {
+  if (!isPlaceholderWaliName()) return '';
+  return `
+    <div class="alert alert-warn name-alert" role="alert">
+      ${icon('alert', 17)}
+      <span><strong>Nama orang tua masih bawaan (“${esc(state.user.nama || '-') }”).</strong> Silakan ganti dengan nama asli Anda supaya sapaan dan pesan untuk Anda benar.</span>
+      <button type="button" class="btn btn-sm" onclick="goEditProfile()">${icon('pencil', 14)}<span>Ganti Nama</span></button>
+    </div>`;
+}
+
+window.goEditProfile = () => {
+  state.tab = 'akun';
+  render();
+  setTimeout(() => { if (typeof openProfileModal === 'function') openProfileModal(); }, 60);
+};
+
 function renderWaliBeranda() {
   const ch = activeChild();
   if (!ch) return '';
@@ -780,6 +814,7 @@ function renderWaliBeranda() {
      tab Tahfidz & Keuangan); Beranda cukup hero saldo/tagihan + ringkasan. */
 
   return `
+    ${renderNameAlert()}
     <section class="hero-bank" aria-label="Saldo dan tagihan">
       <div class="hero-top">
         <span class="avatar-mono avatar-hero" aria-hidden="true">${esc(initials(namaSantri))}</span>
@@ -1232,6 +1267,7 @@ function renderWaliAkun() {
     : (isIos ? `<div class="alert alert-warn">${icon('download', 16)}<span>Untuk iPhone/iPad: ketuk tombol Bagikan (Share) di Safari lalu pilih <strong>Tambahkan ke Layar Utama</strong>.</span></div>` : '');
 
   return `
+    ${renderNameAlert()}
     <div class="card card-akun">
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('user', 16)}</span><span>Informasi Akun Wali</span></h2></div>
       <div class="list-item"><div class="list-main"><div class="muted" style="font-size:12px">Nama</div><div class="list-title">${esc(state.user.nama)}</div></div></div>
