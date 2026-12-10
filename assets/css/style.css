@@ -1600,6 +1600,16 @@ tr:last-child td {
 .nav-btn.active { background: var(--primary-tint); }
 .bottom-nav { box-shadow: 0 -6px 20px rgba(17, 25, 24, 0.07); }
 
+/* Kotak pencarian admin */
+.search-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+
+.search-box { position: relative; flex: 1; min-width: 0; }
+.search-box .ico-svg {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); pointer-events: none;
+}
+.search-box .input { width: 100%; padding-left: 37px; }
+
 .name-alert { margin-bottom: 12px; align-items: center; }
 .name-alert .btn { margin-left: auto; flex-shrink: 0; }
 

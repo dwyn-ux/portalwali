@@ -75,6 +75,7 @@ const ICON_PATHS = {
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
 };
 
 function icon(name, size = 17) {
@@ -1428,8 +1429,12 @@ function renderAdmin() {
               <button class="btn btn-sm" onclick="runAutoSync()">${icon('sync', 14)}<span>Sinkronkan Terpilih</span></button>
             </div>
           </div>
+          <div class="search-row">
+            <div class="search-box">${icon('search', 16)}<input class="input" id="syncSearch" type="search" placeholder="Cari santri: nama, NIS, kelas, no. WA wali…" aria-label="Cari santri" oninput="filterAdminRows('sync', this.value)" /></div>
+            <span class="muted" id="syncCount" style="font-size:12px;white-space:nowrap">${rows.length} santri</span>
+          </div>
           <div class="table-wrap table-responsive">
-            <table>
+            <table id="syncTable">
               <thead>
                 <tr>
                   <th><input type="checkbox" aria-label="Pilih semua santri" checked onchange="toggleAllSync(this.checked)" /></th>
@@ -1442,7 +1447,7 @@ function renderAdmin() {
               </thead>
               <tbody>
                 ${rows.map((r, idx) => `
-                  <tr>
+                  <tr data-hay="${escAttr(`${r.nis || ''} ${r.nama_santri || ''} ${r.kelas || ''} ${r.keuangan_nama || ''} ${r.no_wa_wali || ''}`.toLowerCase())}">
                     <td data-label="Pilih"><input type="checkbox" class="sync-cb" data-idx="${idx}" aria-label="Pilih ${esc(r.nama_santri)}" ${r.no_wa_wali ? 'checked' : ''} /></td>
                     <td data-label="NIS" class="num">${esc(r.nis || '-')}</td>
                     <td data-label="Santri"><div><strong>${esc(r.nama_santri)}</strong><div class="muted" style="font-size:11px">${esc(r.kelas)}</div></div></td>
@@ -1450,6 +1455,7 @@ function renderAdmin() {
                     <td data-label="No. WA"><input class="input sync-wa" data-idx="${idx}" style="min-height:34px;padding:5px 8px;font-size:12px;min-width:130px" value="${esc(r.no_wa_wali)}" placeholder="628..." /></td>
                     <td data-label="Status">${r.already_linked ? '<span class="badge badge-info">Terhubung</span>' : '<span class="badge badge-warn">Baru</span>'}</td>
                   </tr>`).join('') || '<tr><td colspan="6" class="empty">Tidak ada data santri.</td></tr>'}
+                  <tr class="row-empty-msg" style="display:none"><td colspan="6" class="empty">Tidak ada santri yang cocok dengan pencarian.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1462,8 +1468,12 @@ function renderAdmin() {
           <h2 class="card-title"><span class="card-ico card-ico-sky">${icon('users', 16)}</span><span>Daftar Akun Wali</span></h2>
           <button class="btn btn-sm" onclick="openWaliModal()">${icon('plus', 14)}<span>Tambah Akun Wali</span></button>
         </div>
+        <div class="search-row">
+          <div class="search-box">${icon('search', 16)}<input class="input" id="waliSearch" type="search" placeholder="Cari wali/santri: nama, NIS, username, no. WA…" aria-label="Cari akun wali" oninput="filterAdminRows('wali', this.value)" /></div>
+          <span class="muted" id="waliCount" style="font-size:12px;white-space:nowrap">${state.adminWaliList.length} akun</span>
+        </div>
         <div class="table-wrap table-responsive">
-          <table>
+          <table id="waliTable">
             <thead>
               <tr>
                 <th>Wali & Username (WA)</th>
@@ -1474,7 +1484,7 @@ function renderAdmin() {
             </thead>
             <tbody>
               ${state.adminWaliList.map((w) => `
-                <tr>
+                <tr data-hay="${escAttr(`${w.nama} ${w.username} ${w.no_wa || ''} ${(w.children || []).map((c) => `${c.nama_santri} ${c.nis || ''} ${c.kelas || ''}`).join(' ')}`.toLowerCase())}">
                   <td data-label="Wali"><div><strong>${esc(w.nama)}</strong><div class="muted num" style="font-size:12px">${esc(w.username)}</div></div></td>
                   <td data-label="Anak"><div>${(w.children || []).map((c) => `
                     <div style="margin-bottom:4px;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">
@@ -1490,6 +1500,7 @@ function renderAdmin() {
                     </div>
                   </td>
                 </tr>`).join('') || '<tr><td colspan="4" class="empty">Belum ada akun wali. Gunakan tab Sinkronisasi Santri atau Tambah Akun.</td></tr>'}
+                <tr class="row-empty-msg" style="display:none"><td colspan="4" class="empty">Tidak ada akun wali yang cocok dengan pencarian.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1793,14 +1804,40 @@ window.exitPreview = () => {
   render();
 };
 
+/* Pencarian admin: saring baris tabel langsung di DOM (tanpa render ulang,
+   fokus ketik tetap) berdasarkan data-hay tiap baris. */
+window.filterAdminRows = (kind, q) => {
+  const tbl = document.querySelector(kind === 'sync' ? '#syncTable' : '#waliTable');
+  if (!tbl) return;
+  const query = String(q || '').trim().toLowerCase();
+  let visible = 0;
+  let total = 0;
+  tbl.querySelectorAll('tbody tr[data-hay]').forEach((tr) => {
+    total++;
+    const show = !query || (tr.dataset.hay || '').includes(query);
+    tr.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+  const msg = tbl.querySelector('tbody tr.row-empty-msg');
+  if (msg) msg.style.display = (query && visible === 0 && total > 0) ? '' : 'none';
+  const cnt = document.getElementById(kind === 'sync' ? 'syncCount' : 'waliCount');
+  if (cnt) cnt.textContent = query ? `${visible} dari ${total} tampil` : `${total} ${kind === 'sync' ? 'santri' : 'akun'}`;
+};
+
+function rowVisible(el) {
+  const tr = el.closest('tr');
+  return !tr || tr.style.display !== 'none';
+}
+
 window.toggleAllSync = (checked) => {
-  document.querySelectorAll('.sync-cb').forEach((cb) => { cb.checked = checked; });
+  document.querySelectorAll('.sync-cb').forEach((cb) => { if (rowVisible(cb)) cb.checked = checked; });
 };
 
 window.runAutoSync = async () => {
   const matches = state.adminSync?.matches || [];
   const items = [];
   document.querySelectorAll('.sync-cb:checked').forEach((cb) => {
+    if (!rowVisible(cb)) return;
     const idx = Number(cb.dataset.idx);
     const waEl = document.querySelector(`.sync-wa[data-idx="${idx}"]`);
     const row = { ...matches[idx], no_wa_wali: waEl ? waEl.value.trim() : matches[idx].no_wa_wali };
