@@ -73,6 +73,7 @@ const ICON_PATHS = {
   shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
 };
 
 function icon(name, size = 17) {
@@ -626,10 +627,15 @@ function renderChildBar() {
     return `<div class="alert alert-warn">${icon('alert', 16)}<span>Akun Anda belum terhubung ke data santri. Silakan hubungi admin pondok.</span></div>`;
   }
   const pills = state.children.length > 1
-    ? `<div class="child-pills">${state.children.map((c) => `
-        <button class="child-pill ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')">
-          ${esc(c.nama_santri)}${c.kelas ? ` (${esc(c.kelas)})` : ''}
-        </button>`).join('')}</div>`
+    ? `<div class="child-switch" role="tablist" aria-label="Pilih santri">
+        <span class="child-switch-label">${icon('users', 15)}<span>Anak:</span></span>
+        <div class="child-pills nice">${state.children.map((c) => `
+          <button type="button" role="tab" aria-selected="${c.id === ch.id}" class="child-pill-nice ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')">
+            <span class="avatar-mono avatar-sm" aria-hidden="true">${esc(initials(c.nama_santri))}</span>
+            <span class="cp-txt"><strong>${esc(c.nama_santri)}</strong><small>NIS ${esc(c.nis || '-')} &middot; ${esc(c.kelas || '-')}</small></span>
+          </button>`).join('')}
+        </div>
+      </div>`
     : `<div class="child-identity">
         <span class="avatar-mono" aria-hidden="true">${esc(initials(ch.nama_santri))}</span>
         <div style="min-width:0">
@@ -641,7 +647,6 @@ function renderChildBar() {
   return `
     <div class="child-bar">
       ${pills}
-      ${state.children.length > 1 ? `<div class="muted num" style="font-size:12px">NIS: ${esc(ch.nis || '-')}</div>` : ''}
     </div>
   `;
 }
@@ -675,9 +680,9 @@ function keuanganMenuItems() {
   ];
 }
 
-function menuTileHtml(onclick, icoName, label, sub, tone) {
+function menuTileHtml(onclick, icoName, label, sub, tone, active = false) {
   return `
-    <button type="button" class="menu-tile" onclick="${onclick}">
+    <button type="button" class="menu-tile ${active ? 'active' : ''}" aria-pressed="${active}" onclick="${onclick}">
       <span class="menu-ico tone-${tone}">${icon(icoName, 22)}</span>
       <span class="menu-label">${esc(label)}</span>
       ${sub ? `<span class="menu-sub">${esc(sub)}</span>` : ''}
@@ -714,7 +719,7 @@ function renderWaliBeranda() {
 
   const heroPills = state.children.length > 1 ? `
     <div class="hero-pills" role="tablist" aria-label="Pilih santri">
-      ${state.children.map((c) => `<button type="button" class="hero-pill ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')">${esc(c.nama_santri)}</button>`).join('')}
+      ${state.children.map((c) => `<button type="button" class="hero-pill ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')"><span class="hp-ava" aria-hidden="true">${esc(initials(c.nama_santri))}</span><span>${esc(c.nama_santri)}</span></button>`).join('')}
     </div>` : '';
 
   const heroKeu = !keuOk ? `
@@ -1052,15 +1057,47 @@ function renderWaliTahfidz() {
       </div>
     </div>
 
-    <div class="subtabs">
-      ${SUBS.map(([k, lbl, ico]) => `
-        <button class="subtab ${sub === k ? 'active' : ''}" onclick="setTahfidzSub('${k}')">${icon(ico, 14)}<span>${esc(lbl)}</span></button>
-      `).join('')}
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('bookOpen', 16)}</span><span>Menu Tahfidz</span></h2>
+        <span class="muted" style="font-size:12px">Ketuk untuk membuka</span>
+      </div>
+      <div class="menu-grid">
+        ${SUBS.map(([k, _lbl, ico]) => menuTileHtml(`setTahfidzSub('${k}')`, ico, TAHFIDZ_PLAIN[k] || _lbl, TAHFIDZ_SUBCOUNT[k](sum, data), TAHFIDZ_TONE[k] || 'emerald', sub === k)).join('')}
+      </div>
     </div>
 
-    <div class="card">${content}</div>
+    <div class="card">
+      <div class="card-header" style="margin-bottom:10px">
+        <h2 class="card-title"><span class="card-ico tone-${TAHFIDZ_TONE[sub] || 'emerald'}">${icon((SUBS.find((s) => s[0] === sub) || [])[2] || 'book', 16)}</span><span>${esc(TAHFIDZ_PLAIN[sub] || sub)}</span></h2>
+      </div>
+      ${content}
+    </div>
   `;
 }
+
+const TAHFIDZ_PLAIN = {
+  blok: 'Blok Hafalan', ziyadah: 'Ziyadah Hafalan', bacaan: 'Ziyadah Bacaan', tahsin: 'Tahsin',
+  mutqin: 'Mutqin', murojaah: 'Murojaah', kehadiran: 'Kehadiran', talim: 'Jurnal Talim',
+  raport: 'Raport', catatan: 'Catatan Ustadz', profil: 'Profil Santri',
+};
+const TAHFIDZ_TONE = {
+  blok: 'emerald', ziyadah: 'emerald', bacaan: 'sky', tahsin: 'sage', mutqin: 'amber',
+  murojaah: 'violet', kehadiran: 'sky', talim: 'indigo', raport: 'amber', catatan: 'rose', profil: 'sky',
+};
+const TAHFIDZ_SUBCOUNT = {
+  blok: (s) => `${s.pages} hal`,
+  ziyadah: (s) => `${s.totalZiyadah}x setor`,
+  bacaan: (s) => `${s.totalBacaan}x setor`,
+  tahsin: (s) => `${s.totalTahsin}x setor`,
+  mutqin: (s) => `${s.totalMutqin}x ujian`,
+  murojaah: (s) => `${s.totalMurojaah}x setor`,
+  kehadiran: (s) => `${s.hadirCount}/${s.hadirTotal} sesi`,
+  talim: (s) => `${s.totalTalim}x kajian`,
+  raport: (s) => (s.totalRaport ? `${s.totalRaport} raport` : 'Lihat nilai'),
+  catatan: (_s, d) => `${(d.catatan || []).length} catatan`,
+  profil: (s) => s.halaqahNames[0] || 'Detail anak',
+};
 
 function renderWaliKeuangan() {
   const ch = activeChild();
@@ -1108,13 +1145,13 @@ function renderWaliKeuangan() {
       </div>`;
   } else if (sub === 'mutasi') {
     const rows = data.list || [];
+    const akunLabel = { 'uang-saku': 'Uang Saku', 'tabungan': 'Tabungan', 'tagihan-lain': 'Tagihan Lain' }[state.keuAkun] || 'Mutasi Kas';
     bodyHtml = `
-      <div class="subtabs">
-        ${[['uang-saku', 'coins', 'Uang Saku'], ['tabungan', 'landmark', 'Tabungan'], ['tagihan-lain', 'receipt', 'Tagihan Lain']].map(([k, ic, lbl]) => `
-          <button class="subtab ${state.keuAkun === k ? 'active' : ''}" onclick="setKeuAkun('${k}')">${icon(ic, 14)}<span>${lbl}</span></button>
-        `).join('')}
-      </div>
       <div class="card card-keuangan">
+        <div class="card-header" style="margin-bottom:10px">
+          <h2 class="card-title"><span class="card-ico card-ico-amber">${icon('wallet', 16)}</span><span>Mutasi ${esc(akunLabel)}</span></h2>
+          <span class="badge badge-info">${esc(data.akun || akunLabel)}</span>
+        </div>
         <div class="grid-3">
           <div class="stat-box stat-sky"><div class="stat-label">Saldo Awal</div><div class="stat-value ${Number(data.saldo_awal || 0) < 0 ? 'neg' : ''}">${rp(data.saldo_awal)}</div></div>
           <div class="stat-box stat-indigo"><div class="stat-label">Masuk / Keluar</div><div class="stat-value" style="font-size:14px"><span style="color:var(--success);font-weight:800">+${rp(data.total_masuk)}</span><br/><span class="neg">-${rp(data.total_keluar)}</span></div></div>
@@ -1206,13 +1243,17 @@ function renderWaliKeuangan() {
   }
 
   return `
-    <div class="row-between" style="margin-bottom:10px">
-      <div class="subtabs" style="margin-bottom:0;flex:1">
-        ${[['tagihan', 'Tagihan', 'receipt'], ['mutasi', 'Mutasi Kas', 'wallet'], ['riwayat', 'Riwayat Bayar', 'history'], ['kepulangan', 'Kartu Kepulangan', 'ticket']].map(([k, lbl, ico]) => `
-          <button class="subtab ${sub === k ? 'active' : ''}" onclick="setKeuSub('${k}')">${icon(ico, 14)}<span>${lbl}</span></button>
-        `).join('')}
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="card-ico card-ico-amber">${icon('wallet', 16)}</span><span>Menu Keuangan</span></h2>
+        ${yearSelect}
       </div>
-      ${yearSelect}
+      <div class="menu-grid">
+        ${keuanganMenuItems().map(([msub, akun, ico, lbl, sub2, tone]) => {
+          const isActive = sub === msub && (!akun || akun === state.keuAkun);
+          return menuTileHtml(akun ? `goKeuanganSub('${msub}', '${akun}')` : `goKeuanganSub('${msub}')`, ico, lbl, sub2, tone, isActive);
+        }).join('')}
+      </div>
     </div>
     ${bodyHtml}
   `;
@@ -1233,27 +1274,13 @@ function renderWaliAkun() {
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('user', 16)}</span><span>Informasi Akun Wali</span></h2></div>
       <div class="list-item"><div class="list-main"><div class="muted" style="font-size:12px">Nama</div><div class="list-title">${esc(state.user.nama)}</div></div></div>
       <div class="list-item"><div class="list-main"><div class="muted" style="font-size:12px">Username / No. WA</div><div class="list-title num">${esc(state.user.username)}</div></div></div>
-      <div class="list-item"><div class="list-main"><div class="muted" style="font-size:12px">Santri Terhubung</div><div class="list-title">${state.children.map((c) => esc(c.nama_santri)).join(', ') || '-'}</div></div></div>
+      <div class="list-item"><div class="list-main"><div class="muted" style="font-size:12px">Santri Terhubung (${state.children.length})</div>
+        ${state.children.length ? state.children.map((c) => `<div class="list-title" style="margin-top:3px">${esc(c.nama_santri)} <span class="muted" style="font-weight:400;font-size:12px">· NIS ${esc(c.nis || '-')} · ${esc(c.kelas || '-')}</span></div>`).join('') : '<div class="list-title">-</div>'}
+      </div></div>
+      <button type="button" class="btn btn-outline" style="width:100%;margin-top:12px" onclick="openProfileModal()">${icon('pencil', 15)}<span>Edit Profil</span></button>
     </div>
 
     ${installSection}
-
-    <div class="card card-akun">
-      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('user', 16)}</span><span>Edit Profil Wali</span></h2></div>
-      <form id="profile-form">
-        <div class="field">
-          <label for="pf-nama">Nama Bapak / Ibu Wali</label>
-          <input class="input" id="pf-nama" value="${escAttr(state.user.nama || '')}" maxlength="80" required autocomplete="name" />
-        </div>
-        <div class="field">
-          <label for="pf-wa">Nomor HP / WhatsApp (username login)</label>
-          <input class="input" id="pf-wa" value="${escAttr(state.user.no_wa || state.user.username || '')}" inputmode="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
-        </div>
-        ${passwordField('pf-pass', 'Kata Sandi Saat Ini (wajib bila mengganti nomor HP)', 'autocomplete="current-password"')}
-        <p class="muted" style="font-size:12px;margin:0 0 12px">Nama &amp; nomor ini berlaku untuk <strong>semua anak</strong> yang terhubung ke akun Anda — cukup edit sekali. Data anak (nama, NIS, kelas) tidak berubah. <strong>Catatan:</strong> notifikasi WA otomatis dari server Tahfidz/Keuangan masih mengikuti nomor yang tercatat di sana sampai admin menyamakannya; nomor di sini adalah untuk login Portal.</p>
-        <button class="btn" type="submit">${icon('check', 16)}<span>Simpan Profil</span></button>
-      </form>
-    </div>
 
     <div class="card">
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Tampilan Lama / Tidak Berubah?</span></h2></div>
@@ -1495,31 +1522,53 @@ function bindLoginEvents() {
   };
 }
 
-function bindAppEvents() {
-  const profileForm = document.getElementById('profile-form');
-  if (profileForm) {
-    profileForm.onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = profileForm.querySelector('button[type="submit"]');
-      btn.disabled = true;
-      try {
-        const res = await apiFetch('profile', {
-          body: {
-            nama: document.getElementById('pf-nama').value.trim(),
-            no_wa: document.getElementById('pf-wa').value.trim(),
-            password: document.getElementById('pf-pass').value,
-          },
-        });
-        if (res.user) state.user = { ...state.user, ...res.user };
-        toast('Profil berhasil diperbarui.', 'ok');
-        render();
-      } catch (err) {
-        toast(err.message, 'bad');
-        btn.disabled = false;
-      }
-    };
-  }
+window.openProfileModal = () => {
+  const { modal, close } = openDialog({
+    title: 'Edit Profil Wali',
+    small: true,
+    bodyHtml: `
+      <form id="profile-form">
+        <div class="field">
+          <label for="pf-nama">Nama Bapak / Ibu Wali</label>
+          <input class="input" id="pf-nama" value="${escAttr(state.user.nama || '')}" maxlength="80" required autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="pf-wa">Nomor HP / WhatsApp (username login)</label>
+          <input class="input" id="pf-wa" value="${escAttr(state.user.no_wa || state.user.username || '')}" inputmode="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
+        </div>
+        ${passwordField('pf-pass', 'Kata Sandi Saat Ini (wajib bila mengganti nomor HP)', 'autocomplete="current-password"')}
+        <p class="muted" style="font-size:12px;margin:0 0 14px">Nama &amp; nomor ini berlaku untuk <strong>semua anak</strong> yang terhubung ke akun Anda — cukup edit sekali. Data anak (nama, NIS, kelas) tidak berubah. <strong>Catatan:</strong> notifikasi WA otomatis dari server Tahfidz/Keuangan masih mengikuti nomor yang tercatat di sana sampai admin menyamakannya; nomor di sini adalah untuk login Portal.</p>
+        <div class="row-between">
+          <button type="button" class="btn btn-outline" id="pf-cancel">${icon('x', 15)}<span>Batal</span></button>
+          <button type="submit" class="btn">${icon('check', 16)}<span>Simpan Profil</span></button>
+        </div>
+      </form>`,
+  });
+  modal.querySelector('#pf-cancel').onclick = close;
+  modal.querySelector('#profile-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = modal.querySelector('#profile-form button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const res = await apiFetch('profile', {
+        body: {
+          nama: modal.querySelector('#pf-nama').value.trim(),
+          no_wa: modal.querySelector('#pf-wa').value.trim(),
+          password: modal.querySelector('#pf-pass').value,
+        },
+      });
+      if (res.user) state.user = { ...state.user, ...res.user };
+      close();
+      toast('Profil berhasil diperbarui.', 'ok');
+      render();
+    } catch (err) {
+      toast(err.message, 'bad');
+      btn.disabled = false;
+    }
+  };
+};
 
+function bindAppEvents() {
   const pwdForm = document.getElementById('pwd-form');
   if (pwdForm) {
     pwdForm.onsubmit = async (e) => {
