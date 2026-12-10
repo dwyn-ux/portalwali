@@ -262,9 +262,9 @@ a:focus-visible {
 }
 
 .card-ico {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -319,6 +319,30 @@ a:focus-visible {
 .card-title .ico-svg {
   color: var(--ink-secondary);
 }
+
+/* Header halaman isi submenu: baris tombol kembali SELALU utuh di atas,
+   judul full-width di bawahnya — tidak saling terdesak di layar sempit
+   (mis. "Mutasi Tagihan Lain" + pilihan tahun + tombol kembali). */
+.detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.detail-head .btn { flex-shrink: 0; }
+.detail-head select.input { width: auto; }
+.detail-title { display: flex; }
+.btn-back-full { width: 100%; }
+
+/* Pratinjau logo di Pengaturan admin */
+.logo-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 14px; }
+.logo-kind { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center; }
+.logo-kind figcaption { font-size: 11.5px; color: var(--muted); max-width: 130px; line-height: 1.35; }
+.logo-preview { height: 72px; max-width: 170px; object-fit: contain; }
+.appicon-preview { width: 72px; height: 72px; border-radius: 16px; border: 1px solid var(--border); background: #ffffff; object-fit: contain; padding: 4px; }
+.logo-status { margin-bottom: 22px; }
 .card-ico .ico-svg {
   color: inherit;
 }
@@ -790,6 +814,12 @@ select.input:focus {
 .nav-btn.active {
   color: var(--primary);
 }
+
+/* Ikon flat berwarna di navigasi bawah: pudar saat tidak aktif, penuh saat aktif */
+.nav-btn .flat-ico { opacity: .5; filter: saturate(.35); transition: opacity 150ms ease, filter 150ms ease; }
+.nav-btn.active .flat-ico { opacity: 1; filter: none; }
+.flat-ico { line-height: 0; }
+.menu-ico .flat-ico, .card-ico .flat-ico, .ring-row-ico .flat-ico, .badge .flat-ico { display: block; }
 
 /* ---------------- Login Screen ---------------- */
 .login-wrap {
@@ -1401,8 +1431,8 @@ tr:last-child td {
 .hero-pill.active .hp-ava { background: var(--hero-2); color: #ffffff; }
 
 .menu-ico {
-  width: 46px; height: 46px;
-  border-radius: 14px;
+  width: 56px; height: 56px;
+  border-radius: 16px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid transparent;
   margin-bottom: 3px;
@@ -1421,8 +1451,8 @@ tr:last-child td {
 
 @media (max-width: 480px) {
   .menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .menu-tile { padding: 10px 3px 9px; border-radius: 12px; }
-  .menu-ico { width: 40px; height: 40px; border-radius: 12px; }
+  .menu-tile { padding: 12px 3px 10px; border-radius: 12px; }
+  .menu-ico { width: 48px; height: 48px; border-radius: 14px; }
   .menu-label { font-size: 10.5px; }
   .menu-sub { display: none; }
   .hero-saldo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

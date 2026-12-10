@@ -42,6 +42,58 @@ try {
             send([
                 'nama_pesantren' => $settings['nama_pesantren'] ?? 'Pondok Pesantren',
                 'subjudul' => $settings['subjudul'] ?? 'Portal Wali Santri Terpadu',
+                'logo' => $settings['logo'] ?? '',
+                'logo_v' => $settings['logo_v'] ?? '',
+                'logo_icons' => $settings['logo_icons'] ?? '',
+            ]);
+            break;
+
+        /* Manifest PWA dinamis: ikon aplikasi (termasuk yang Android pakai
+           sebagai ikon notifikasi push kelak) mengikuti logo kustom admin.
+           URL relatif terhadap /api/ (folder file ini), maka semua path
+           memakai "../" menuju akar aplikasi. */
+        case 'manifest':
+            $settings = getAppSettings();
+            $v = trim((string)($settings['logo_v'] ?? ''));
+            $q = $v !== '' ? '?v=' . rawurlencode($v) : '';
+            $customLogo = trim((string)($settings['logo'] ?? ''));
+            $icons = [];
+            if ($customLogo !== '' && preg_match('#^assets/img/[A-Za-z0-9._-]+$#', $customLogo)) {
+                if (($settings['logo_icons'] ?? '') === '1') {
+                    $icons = [
+                        ['src' => '../assets/img/icon-192.png' . $q, 'sizes' => '192x192', 'type' => 'image/png'],
+                        ['src' => '../assets/img/icon-512.png' . $q, 'sizes' => '512x512', 'type' => 'image/png'],
+                        ['src' => '../assets/img/icon-maskable-512.png' . $q, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+                    ];
+                } else {
+                    // Tanpa GD: logo asli dipakai langsung apa adanya.
+                    $w = max(1, (int)($settings['logo_w'] ?? 512));
+                    $h = max(1, (int)($settings['logo_h'] ?? 512));
+                    $mimeByExt = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp'];
+                    $ext = strtolower(pathinfo($customLogo, PATHINFO_EXTENSION));
+                    $icons[] = ['src' => '../' . $customLogo . $q, 'sizes' => $w . 'x' . $h, 'type' => $mimeByExt[$ext] ?? 'image/png'];
+                    if (abs($w - $h) <= max(2, (int)(0.05 * max($w, $h)))) {
+                        $icons[] = ['src' => '../' . $customLogo . $q, 'sizes' => $w . 'x' . $h, 'type' => $mimeByExt[$ext] ?? 'image/png', 'purpose' => 'maskable'];
+                    }
+                }
+            }
+            if (!$icons) {
+                $icons = [
+                    ['src' => '../assets/img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png'],
+                    ['src' => '../assets/img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png'],
+                    ['src' => '../assets/img/icon-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+                ];
+            }
+            send([
+                'name' => ($settings['nama_pesantren'] ?? '') !== '' ? $settings['nama_pesantren'] : 'Portal Wali Santri Terpadu',
+                'short_name' => 'Portal Wali',
+                'description' => 'Pantau hafalan tahfidz dan administrasi keuangan santri dalam satu aplikasi.',
+                'start_url' => '../',
+                'scope' => '../',
+                'display' => 'standalone',
+                'background_color' => '#f5f7f6',
+                'theme_color' => '#0f6b5e',
+                'icons' => $icons,
             ]);
             break;
 
@@ -275,6 +327,64 @@ try {
                 send(['ok' => true, 'settings' => getAppSettings()]);
             }
             err('Method not allowed', 405);
+            break;
+
+        /* Logo kustom admin: dipakai di halaman login & topbar aplikasi,
+           lalu (bila GD tersedia) dibuatkan ikon aplikasi 192/512/maskable
+           yang menjadi favicon + ikon PWA terinstal + ikon notifikasi push
+           bila kelak notifikasi diaktifkan. Reset mengembalikan stok bawaan. */
+        case 'admin_logo':
+            requireAdmin();
+            if ($method !== 'POST') err('Method not allowed', 405);
+            if (empty($_FILES['logo']) || !is_array($_FILES['logo']) || ($_FILES['logo']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                err('Pilih file logo dulu.', 400);
+            }
+            $file = $_FILES['logo'];
+            if ((int)($file['error'] ?? 1) !== UPLOAD_ERR_OK) {
+                err('Upload gagal. Coba file gambar lain (maksimal 2 MB).', 400);
+            }
+            if ((int)($file['size'] ?? 0) > 2 * 1024 * 1024) err('Ukuran logo maksimal 2 MB.', 400);
+            $info = @getimagesize((string)($file['tmp_name'] ?? ''));
+            $allowedMime = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+            if (!$info || !isset($allowedMime[(string)($info['mime'] ?? '')])) {
+                err('Format logo harus PNG, JPG, atau WebP.', 400);
+            }
+            $imgDir = dirname(__DIR__) . '/assets/img';
+            if (!is_dir($imgDir)) @mkdir($imgDir, 0755, true);
+            if (!is_writable($imgDir)) err('Folder assets/img tidak bisa ditulis server. Perbaiki izin foldernya dulu, lalu coba lagi.', 500);
+
+            backupStockIcons($imgDir);
+            foreach (glob($imgDir . '/logo-custom.*') ?: [] as $oldLogo) @unlink($oldLogo);
+
+            $ext = $allowedMime[$info['mime']];
+            $dest = $imgDir . '/logo-custom.' . $ext;
+            if (!move_uploaded_file((string)$file['tmp_name'], $dest)) {
+                err('Gagal menyimpan file logo di server.', 500);
+            }
+            $iconsGenerated = generateAppIcons($dest, (string)$info['mime'], $imgDir);
+            saveAppSettings([
+                'logo' => 'assets/img/logo-custom.' . $ext,
+                'logo_v' => (string)time(),
+                'logo_icons' => $iconsGenerated ? '1' : '',
+                'logo_w' => (string)(int)$info[0],
+                'logo_h' => (string)(int)$info[1],
+            ]);
+            send([
+                'ok' => true,
+                'icons_generated' => $iconsGenerated,
+                'warning' => $iconsGenerated ? '' : 'Logo tampil di halaman login & topbar, tetapi ikon aplikasi/favicon tidak bisa dibuat ulang otomatis di server ini (GD tidak aktif) — favicon & ikon aplikasi terinstal tetap memakai logo lama sampai GD aktif.',
+                'settings' => getAppSettings(),
+            ]);
+            break;
+
+        case 'admin_logo_reset':
+            requireAdmin();
+            if ($method !== 'POST') err('Method not allowed', 405);
+            $imgDir = dirname(__DIR__) . '/assets/img';
+            foreach (glob($imgDir . '/logo-custom.*') ?: [] as $oldLogo) @unlink($oldLogo);
+            $restored = restoreStockIcons($imgDir);
+            saveAppSettings(['logo' => '', 'logo_v' => '', 'logo_icons' => '', 'logo_w' => '', 'logo_h' => '']);
+            send(['ok' => true, 'restored' => $restored, 'settings' => getAppSettings()]);
             break;
 
         case 'admin_sync_preview':
@@ -622,6 +732,82 @@ try {
 } catch (Throwable $e) {
     error_log('[portalwali] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
     err('Terjadi kesalahan server. Periksa api/error.log.', 500);
+}
+
+/* Salin ikon bawaan (192/512/maskable) sekali saja ke assets/img/.stock/
+   sebelum ditimpa hasil generate logo kustom, supaya reset bisa pulih. */
+function backupStockIcons(string $imgDir): void {
+    $stockDir = $imgDir . '/.stock';
+    if (!is_dir($stockDir)) @mkdir($stockDir, 0755, true);
+    foreach (['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] as $name) {
+        if (is_file($imgDir . '/' . $name) && !is_file($stockDir . '/' . $name)) {
+            @copy($imgDir . '/' . $name, $stockDir . '/' . $name);
+        }
+    }
+}
+
+function restoreStockIcons(string $imgDir): bool {
+    $stockDir = $imgDir . '/.stock';
+    $restored = false;
+    foreach (['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'] as $name) {
+        if (is_file($stockDir . '/' . $name)) {
+            if (@copy($stockDir . '/' . $name, $imgDir . '/' . $name)) $restored = true;
+        }
+    }
+    return $restored;
+}
+
+/* Buat icon-192/512 (logo utuh di canvas persegi transparan) dan
+   icon-maskable-512 (logo di zona aman 78% atas latar putih) dari file logo.
+   Mengembalikan false bila ekstensi GD tidak tersedia di server. */
+function generateAppIcons(string $srcFile, string $mime, string $imgDir): bool {
+    if (!function_exists('imagecreatefrompng') || !function_exists('imagecreatetruecolor')) return false;
+    $src = match ($mime) {
+        'image/jpeg' => @imagecreatefromjpeg($srcFile),
+        'image/webp' => function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($srcFile) : false,
+        default => @imagecreatefrompng($srcFile),
+    };
+    if (!$src) return false;
+    $sw = imagesx($src);
+    $sh = imagesy($src);
+    if ($sw <= 0 || $sh <= 0) return false;
+
+    $make = function (int $size, float $fit) use ($src, $sw, $sh) {
+        $canvas = imagecreatetruecolor($size, $size);
+        imagealphablending($canvas, false);
+        imagesavealpha($canvas, true);
+        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+        imagefill($canvas, 0, 0, $transparent);
+        $box = $size * $fit;
+        $scale = min($box / $sw, $box / $sh);
+        $dw = max(1, (int)round($sw * $scale));
+        $dh = max(1, (int)round($sh * $scale));
+        $dx = (int)(($size - $dw) / 2);
+        $dy = (int)(($size - $dh) / 2);
+        imagecopyresampled($canvas, $src, $dx, $dy, 0, 0, $dw, $dh, $sw, $sh);
+        return $canvas;
+    };
+
+    $ok = true;
+    $icon192 = $make(192, 0.92);
+    $ok = imagepng($icon192, $imgDir . '/icon-192.png') && $ok;
+    imagedestroy($icon192);
+    $icon512 = $make(512, 0.92);
+    $ok = imagepng($icon512, $imgDir . '/icon-512.png') && $ok;
+    imagedestroy($icon512);
+
+    $maskable = imagecreatetruecolor(512, 512);
+    $white = imagecolorallocate($maskable, 255, 255, 255);
+    imagefill($maskable, 0, 0, $white);
+    $box = 512 * 0.78;
+    $scale = min($box / $sw, $box / $sh);
+    $dw = max(1, (int)round($sw * $scale));
+    $dh = max(1, (int)round($sh * $scale));
+    imagecopyresampled($maskable, $src, (int)((512 - $dw) / 2), (int)((512 - $dh) / 2), 0, 0, $dw, $dh, $sw, $sh);
+    $ok = imagepng($maskable, $imgDir . '/icon-maskable-512.png') && $ok;
+    imagedestroy($maskable);
+    imagedestroy($src);
+    return $ok;
 }
 
 function normalizeName(string $name): string {
