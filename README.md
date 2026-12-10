@@ -20,5 +20,5 @@ Satu aplikasi web/PWA untuk wali santri agar dapat memantau **Tahfidz** (`tahfid
 3. Pasang nilai `PORTAL_WALI_KEY` yang **sama** di:
    - `/root/portalwali/api/.env` (`PORTAL_WALI_KEY=...`)
    - `/root/tahfidz/api/.env` (`PORTAL_WALI_KEY=...`, atau file `/root/tahfidz/api/.portal_key`)
-   - `/root/Keuangan/data/.portal_key` (isi teks kuncinya saja, atau env `PORTAL_WALI_KEY`)
+   - Di server Keuangan, salah satu: **Pengaturan → 🔗 Kunci Portal Wali** (isi kunci yang sama), file `/root/Keuangan/data/.portal_key` (isi teks kuncinya saja), file `/root/Keuangan/.env` berisi `PORTAL_WALI_KEY=...`, atau env server `PORTAL_WALI_KEY`. Perhatian: `getenv()` tidak membaca file `.env` — aplikasi Keuangan membaca baris `PORTAL_WALI_KEY` dari `.env` di foldernya sendiri, jadi menaruhnya di `.env` folder Keuangan aman; menaruhnya hanya di `.env` folder lain tidak terbaca.
 4. Login sebagai admin di Portal Wali (`ADMIN_USERNAME` / `ADMIN_PASSWORD` dari `api/.env`), lalu buka tab **Sinkronisasi Santri** untuk mencocokkan santri dari Tahfidzku & Keuangan berdasarkan **NIS** dan membuat akun wali otomatis.
