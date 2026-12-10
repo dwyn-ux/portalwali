@@ -651,24 +651,7 @@ function renderChildBar() {
   `;
 }
 
-/* Menu-menu Beranda (m-banking style): ikon SVG + label + hitungan. */
-function tahfidzMenuItems(thData, thSum) {
-  const feat = (k) => tahfidzFeature(thData, k);
-  const items = [];
-  if (feat('presensi')) items.push(['kehadiran', 'calendarCheck', 'Kehadiran', `${thSum.hadirCount}/${thSum.hadirTotal} sesi`, 'sky']);
-  if (feat('ziyadah') || feat('mutqin')) items.push(['blok', 'layers', 'Blok Hafalan', `${thSum.pages} hal`, 'emerald']);
-  if (feat('ziyadah')) items.push(['ziyadah', 'bookmark', 'Ziyadah Hafalan', `${thSum.totalZiyadah}x setor`, 'emerald']);
-  if (feat('ziyadah')) items.push(['bacaan', 'bookOpen', 'Ziyadah Bacaan', `${thSum.totalBacaan}x setor`, 'sky']);
-  if (feat('tahsin')) items.push(['tahsin', 'target', 'Tahsin', `${thSum.totalTahsin}x setor`, 'sage']);
-  if (feat('mutqin')) items.push(['mutqin', 'star', 'Mutqin', `${thSum.totalMutqin}x ujian`, 'amber']);
-  if (feat('murojaah')) items.push(['murojaah', 'repeat', 'Murojaah', `${thSum.totalMurojaah}x setor`, 'violet']);
-  if (feat('talim')) items.push(['talim', 'graduationCap', 'Jurnal Talim', `${thSum.totalTalim}x kajian`, 'indigo']);
-  if (feat('raport')) items.push(['raport', 'award', 'Raport', thSum.totalRaport ? `${thSum.totalRaport} raport` : 'Lihat nilai', 'amber']);
-  items.push(['catatan', 'messageSquare', 'Catatan Ustadz', `${(thData.catatan || []).length} catatan`, 'rose']);
-  items.push(['profil', 'user', 'Profil Santri', thSum.halaqahNames[0] || 'Detail anak', 'sky']);
-  return items;
-}
-
+/* Menu-menu tab Keuangan (grid ikon SVG + label + sublabel). */
 function keuanganMenuItems() {
   return [
     ['tagihan', '', 'receipt', 'Biaya Tagihan', 'Tagihan & sisa', 'amber'],
@@ -793,27 +776,8 @@ function renderWaliBeranda() {
         </div>` : ''}
     </div>`;
 
-  const menuTh = !thOk ? '' : `
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('bookOpen', 16)}</span><span>Menu Tahfidz</span></h2>
-        <span class="muted" style="font-size:12px">Semua perkembangan ananda</span>
-      </div>
-      <div class="menu-grid">
-        ${tahfidzMenuItems(thData, thSum).map(([k, ico, lbl, sub, tone]) => menuTileHtml(`goTahfidzSub('${k}')`, ico, lbl, sub, tone)).join('')}
-      </div>
-    </div>`;
-
-  const menuKeu = !keuOk ? '' : `
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title"><span class="card-ico card-ico-amber">${icon('wallet', 16)}</span><span>Menu Keuangan</span></h2>
-        <span class="muted" style="font-size:12px">Saldo, tagihan & kepulangan</span>
-      </div>
-      <div class="menu-grid">
-        ${keuanganMenuItems().map(([sub, akun, ico, lbl, sub2, tone]) => menuTileHtml(akun ? `goKeuanganSub('${sub}', '${akun}')` : `goKeuanganSub('${sub}')`, ico, lbl, sub2, tone)).join('')}
-      </div>
-    </div>`;
+  /* Menu-menu lengkap kini tinggal di tab-nya masing-masing (grid ikon di
+     tab Tahfidz & Keuangan); Beranda cukup hero saldo/tagihan + ringkasan. */
 
   return `
     <section class="hero-bank" aria-label="Saldo dan tagihan">
@@ -830,8 +794,6 @@ function renderWaliBeranda() {
       ${heroKeu}
     </section>
     ${ringkasanTh}
-    ${menuTh}
-    ${menuKeu}
   `;
 }
 
