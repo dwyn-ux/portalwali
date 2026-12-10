@@ -3,37 +3,37 @@
   --surface: #ffffff;
   --surface-subtle: #f7faf9;
   --surface-muted: #ebf0ee;
-  --primary: #0f6b5e;
-  --primary-dark: #0a5147;
-  --primary-tint: #e8f4f1;
+  --primary: #0c6b58;
+  --primary-dark: #084f42;
+  --primary-tint: #cdeee3;
   --accent: #b45309;
-  --tone-emerald-bg: #eef8f5;
-  --tone-emerald-bd: #c6e4db;
-  --tone-emerald-ink: #0c594e;
-  --tone-sky-bg: #eff6fb;
-  --tone-sky-bd: #cce0f0;
-  --tone-sky-ink: #164e78;
-  --tone-amber-bg: #fdf7eb;
-  --tone-amber-bd: #f0dbb3;
+  --tone-emerald-bg: #c9f0df;
+  --tone-emerald-bd: #3aa985;
+  --tone-emerald-ink: #065f46;
+  --tone-sky-bg: #cfe9fb;
+  --tone-sky-bd: #4f9fd8;
+  --tone-sky-ink: #075985;
+  --tone-amber-bg: #fdeec0;
+  --tone-amber-bd: #eda51f;
   --tone-amber-ink: #92400e;
-  --tone-indigo-bg: #f4f3fc;
-  --tone-indigo-bd: #dcd8f5;
-  --tone-indigo-ink: #4338ca;
-  --tone-sage-bg: #f2f7ee;
-  --tone-sage-bd: #d1e3c4;
-  --tone-sage-ink: #2c5a27;
-  --tone-rose-bg: #fef2f2;
-  --tone-rose-bd: #f7caca;
-  --tone-rose-ink: #991b1b;
-  --danger: #b91c1c;
-  --danger-bg: #fef2f2;
-  --danger-border: #fecaca;
-  --success: #166534;
-  --success-bg: #f0fdf4;
-  --success-border: #bbf7d0;
-  --warn: #92400e;
-  --warn-bg: #fffbeb;
-  --warn-border: #fde68a;
+  --tone-indigo-bg: #dfe4fd;
+  --tone-indigo-bd: #7c8cf8;
+  --tone-indigo-ink: #3730a3;
+  --tone-sage-bg: #d3f4cf;
+  --tone-sage-bd: #57ab4d;
+  --tone-sage-ink: #14532d;
+  --tone-rose-bg: #ffd9d9;
+  --tone-rose-bd: #f05656;
+  --tone-rose-ink: #b91c1c;
+  --danger: #dc2626;
+  --danger-bg: #fee2e2;
+  --danger-border: #f87171;
+  --success: #15803d;
+  --success-bg: #d9fbe4;
+  --success-border: #43c465;
+  --warn: #b45309;
+  --warn-bg: #fef3c7;
+  --warn-border: #f59e0b;
   --ink: #111918;
   --ink-secondary: #37413f;
   --muted: #5d6a67;
@@ -1051,13 +1051,17 @@ tr:last-child td {
 
 /* ---------------- M-Banking Home (hero, menu, ring) ---------------- */
 :root {
-  --tone-violet-bg: #f5f0fd;
-  --tone-violet-bd: #ddd0f7;
+  --tone-violet-bg: #e7dcfd;
+  --tone-violet-bd: #9b6ef3;
   --tone-violet-ink: #5b21b6;
-  --hero-1: #0b5a4d;
-  --hero-2: #0f6b5e;
-  --hero-3: #12936f;
+  --hero-1: #04402f;
+  --hero-2: #046c4f;
+  --hero-3: #0a9a6b;
 }
+
+/* Angka uang minus: merah menyala */
+.neg { color: #dc2626 !important; font-weight: 800; }
+.neg-on-dark { color: #ffb3b3 !important; font-weight: 800; }
 
 .hero-bank {
   position: relative;
@@ -1371,25 +1375,35 @@ tr:last-child td {
 }
 
 .blok-cell {
-  border: 1px solid var(--border);
-  background: var(--surface-subtle);
+  border: 1.5px solid #cbd5e1;
+  background: #eef2f7;
   border-radius: 11px;
   padding: 8px 4px 7px;
   text-align: center;
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  color: var(--muted);
+  color: #64748b;
 }
 
-.blok-cell strong { font-size: 14px; color: var(--ink-secondary); line-height: 1.15; }
-.blok-cell > span { font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.blok-cell strong { font-size: 15px; font-weight: 800; color: #475569; line-height: 1.15; }
+.blok-cell > span { font-size: 10.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
-.blok-bar { width: 82%; height: 5px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; margin-top: 3px; }
-.blok-bar > span { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.blok-bar { width: 82%; height: 6px; border-radius: 999px; background: #d5dde8; overflow: hidden; margin-top: 3px; }
+.blok-bar > span { display: block; height: 100%; background: #94a3b8; border-radius: 999px; }
 
-.blok-cell.blok-part { background: var(--tone-emerald-bg); border-color: var(--tone-emerald-bd); }
-.blok-cell.blok-part strong { color: var(--tone-emerald-ink); }
+/* Tersentuh sebagian: oranye/amber menyala */
+.blok-cell.blok-part { background: #fde68a; border-color: #f59e0b; color: #92400e; }
+.blok-cell.blok-part strong { color: #92400e; }
+.blok-cell.blok-part .blok-bar { background: #fbe3a1; }
+.blok-cell.blok-part .blok-bar > span { background: #d97706; }
 
-.blok-cell.blok-full { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+/* Setengah lebih: hijau sedang tegas */
+.blok-cell.blok-strong { background: #34d399; border-color: #059669; color: #064e3b; }
+.blok-cell.blok-strong strong { color: #064e3b; }
+.blok-cell.blok-strong .blok-bar { background: #a7f3d0; }
+.blok-cell.blok-strong .blok-bar > span { background: #065f46; }
+
+/* Juz tuntas: hijau tua penuh */
+.blok-cell.blok-full { background: #047857; border-color: #065f46; color: #ffffff; }
 .blok-cell.blok-full strong { color: #ffffff; }
 .blok-cell.blok-full .blok-bar { background: rgba(255,255,255,0.35); }
 .blok-cell.blok-full .blok-bar > span { background: #ffffff; }

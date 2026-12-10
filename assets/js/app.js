@@ -722,22 +722,22 @@ function renderWaliBeranda() {
       <div class="hero-saldo">
         <div class="hero-saldo-left">
           <div class="hero-saldo-label">Total Saldo ${esc(namaSantri.split(' ')[0])}</div>
-          <div class="hero-saldo-value num" id="heroSaldoValue">${esc(rpMask(totalSaldo))}</div>
+          <div class="hero-saldo-value num ${totalSaldo < 0 ? 'neg-on-dark' : ''}" id="heroSaldoValue">${esc(rpMask(totalSaldo))}</div>
         </div>
         <button type="button" class="hero-eye" onclick="toggleSaldo()" aria-label="${state.saldoVisible ? 'Sembunyikan saldo' : 'Tampilkan saldo'}">${icon(state.saldoVisible ? 'eyeOff' : 'eye', 18)}</button>
       </div>
       <div class="hero-saldo-grid">
         <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'uang-saku')">
           <span class="hero-chip-ico">${icon('coins', 16)}</span>
-          <span class="hero-chip-txt"><span>Uang Saku</span><strong class="num">${esc(rpMask(saldo.uang_saku || 0))}</strong></span>
+          <span class="hero-chip-txt"><span>Uang Saku</span><strong class="num ${Number(saldo.uang_saku || 0) < 0 ? 'neg-on-dark' : ''}">${esc(rpMask(saldo.uang_saku || 0))}</strong></span>
         </button>
         <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'tabungan')">
           <span class="hero-chip-ico">${icon('landmark', 16)}</span>
-          <span class="hero-chip-txt"><span>Tabungan</span><strong class="num">${esc(rpMask(saldo.tabungan || 0))}</strong></span>
+          <span class="hero-chip-txt"><span>Tabungan</span><strong class="num ${Number(saldo.tabungan || 0) < 0 ? 'neg-on-dark' : ''}">${esc(rpMask(saldo.tabungan || 0))}</strong></span>
         </button>
         <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'tagihan-lain')">
           <span class="hero-chip-ico">${icon('receipt', 16)}</span>
-          <span class="hero-chip-txt"><span>Tagihan Lain</span><strong class="num">${esc(rpMask(saldo.tagihan_lain || 0))}</strong></span>
+          <span class="hero-chip-txt"><span>Tagihan Lain</span><strong class="num ${Number(saldo.tagihan_lain || 0) < 0 ? 'neg-on-dark' : ''}">${esc(rpMask(saldo.tagihan_lain || 0))}</strong></span>
         </button>
       </div>
       <button type="button" class="hero-tagihan" onclick="goKeuanganSub('tagihan')">
@@ -879,7 +879,7 @@ function renderWaliTahfidz() {
       </div>
       <div class="blok-grid" role="img" aria-label="Peta blok hafalan per juz">
         ${blok.map((b) => `
-          <div class="blok-cell ${b.full === b.total ? 'blok-full' : (b.touched > 0 ? 'blok-part' : '')}" title="Juz ${b.juz}: ${b.full}/${b.total} halaman penuh">
+          <div class="blok-cell ${b.full === b.total ? 'blok-full' : (b.pct >= 50 ? 'blok-strong' : (b.touched > 0 ? 'blok-part' : ''))}" title="Juz ${b.juz}: ${b.full}/${b.total} halaman penuh">
             <strong>${b.juz}</strong>
             <span>${b.full}/${b.total}</span>
             <span class="blok-bar"><span style="width:${b.pct}%"></span></span>
@@ -1116,9 +1116,9 @@ function renderWaliKeuangan() {
       </div>
       <div class="card card-keuangan">
         <div class="grid-3">
-          <div class="stat-box stat-sky"><div class="stat-label">Saldo Awal</div><div class="stat-value">${rp(data.saldo_awal)}</div></div>
-          <div class="stat-box stat-indigo"><div class="stat-label">Masuk / Keluar</div><div class="stat-value" style="font-size:14px">+${rp(data.total_masuk)}<br/>-${rp(data.total_keluar)}</div></div>
-          <div class="stat-box stat-emerald"><div class="stat-label">Saldo Akhir</div><div class="stat-value">${rp(data.saldo_akhir)}</div></div>
+          <div class="stat-box stat-sky"><div class="stat-label">Saldo Awal</div><div class="stat-value ${Number(data.saldo_awal || 0) < 0 ? 'neg' : ''}">${rp(data.saldo_awal)}</div></div>
+          <div class="stat-box stat-indigo"><div class="stat-label">Masuk / Keluar</div><div class="stat-value" style="font-size:14px"><span style="color:var(--success);font-weight:800">+${rp(data.total_masuk)}</span><br/><span class="neg">-${rp(data.total_keluar)}</span></div></div>
+          <div class="stat-box stat-emerald"><div class="stat-label">Saldo Akhir</div><div class="stat-value ${Number(data.saldo_akhir || 0) < 0 ? 'neg' : ''}">${rp(data.saldo_akhir)}</div></div>
         </div>
       </div>
       <div class="card">
@@ -1129,7 +1129,7 @@ function renderWaliKeuangan() {
               <div class="list-meta">${fmtDate(r.tanggal)}${r.no_bkm || r.no_bkk ? ' &middot; ' + esc(r.no_bkm || r.no_bkk) : ''}</div>
             </div>
             <div class="list-right">
-              <div style="font-weight:700;color:${r.arah === 'masuk' ? 'var(--success)' : 'var(--danger)'}">
+              <div style="font-weight:800;color:${r.arah === 'masuk' ? 'var(--success)' : 'var(--danger)'}">
                 ${r.arah === 'masuk' ? '+' : '-'}${rp(r.nominal)}
               </div>
               <div class="muted" style="font-size:11px">Saldo: ${rp(r.saldo)}</div>
