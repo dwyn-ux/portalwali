@@ -157,6 +157,42 @@ try {
             send(['ok' => true, 'user' => publicUser($st->fetch())]);
             break;
 
+        /* Proxy gambar profil server Keuangan (logo/ttd/cap) untuk keperluan
+           render JPG kartu di browser: same-origin agar canvas tidak tercemar.
+           Token sesi lewat query &tk= (elemen <img> tidak bisa mengirim header).
+           Path dibatasi ketat ke assets/img/*.{png,jpg,jpeg,gif,webp,svg} —
+           file-file yang memang publik statis di server Keuangan. */
+        case 'keu_image':
+            $tk = (string)($_GET['tk'] ?? '');
+            if ($tk === '' || !verifyToken($tk)) err('Sesi tidak valid.', 401);
+            $path = str_replace('\\', '/', trim((string)($_GET['path'] ?? '')));
+            if (!preg_match('#^assets/img/[A-Za-z0-9._-]+$#', $path)
+                || !preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $path)) {
+                err('File tidak diizinkan.', 403);
+            }
+            $pU = parse_url(KEUANGAN_API_URL);
+            if (empty($pU['scheme']) || empty($pU['host'])) err('Server gambar tidak terkonfigurasi.', 500);
+            $origin = $pU['scheme'] . '://' . $pU['host'] . (isset($pU['port']) ? ':' . $pU['port'] : '');
+            $ch = curl_init($origin . '/' . $path);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_CONNECTTIMEOUT => 4,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_HTTPHEADER => ['Accept: image/*'],
+            ]);
+            $bodyImg = curl_exec($ch);
+            $statusImg = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $ctypeImg = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            if (PHP_VERSION_ID < 80000) curl_close($ch);
+            if ($bodyImg === false || $statusImg !== 200) err('Gambar tidak ditemukan.', 404);
+            if (!preg_match('#^image/#i', $ctypeImg)) $ctypeImg = 'application/octet-stream';
+            header('Content-Type: ' . $ctypeImg);
+            header('Cache-Control: private, max-age=3600');
+            header('Content-Length: ' . strlen($bodyImg));
+            echo $bodyImg;
+            exit;
+
         /* ---------------- WALI: CHILDREN & UNIFIED DATA ---------------- */
         case 'children':
             $u = requireAuth();

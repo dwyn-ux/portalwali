@@ -1,12 +1,12 @@
-const CACHE_NAME = 'portalwali-shell-v11';
+const CACHE_NAME = 'portalwali-shell-v13';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './assets/css/style.css?v=11',
-  './assets/js/surah.js?v=11',
-  './assets/js/pageData.js?v=11',
-  './assets/js/app.js?v=11'
+  './assets/css/style.css?v=13',
+  './assets/js/surah.js?v=13',
+  './assets/js/pageData.js?v=13',
+  './assets/js/app.js?v=13'
 ];
 
 self.addEventListener('install', (event) => {

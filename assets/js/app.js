@@ -439,6 +439,23 @@ function tglSingkat(d) {
   return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
 }
 
+/* URL gambar profil Keuangan -> proxy same-origin Portal (agar bisa dirender
+   ke JPG tanpa tercemar CORS). Path dibatasi assets/img/*, token lewat query. */
+function kartuImgSrc(url) {
+  const u = String(url || '').trim();
+  if (!u || u.startsWith('data:')) return u;
+  let path = u;
+  try {
+    const parsed = new URL(u, location.href);
+    path = parsed.pathname.replace(/^\//, '');
+  } catch (e) { path = u.replace(/^\//, ''); }
+  path = path.split('?')[0];
+  if (/^assets\/img\/[A-Za-z0-9._-]+$/.test(path) && /\.(png|jpe?g|gif|webp|svg)$/i.test(path)) {
+    return `api/index.php?action=keu_image&path=${encodeURIComponent(path)}&tk=${encodeURIComponent(state.token || '')}`;
+  }
+  return u;
+}
+
 function kartuKepulanganHTML(d) {
   const p = d.profil || {};
   const s = d.santri || {};
@@ -456,7 +473,7 @@ function kartuKepulanganHTML(d) {
   return `
   <div class="kk-kartu" id="kkKartuPreview">
     <div class="kk-kop">
-      ${p.logo ? `<img class="kk-logo" src="${esc(p.logo)}" alt="" onerror="this.remove()">` : `<span class="kk-logo-teks">${esc(p.logo_teks || 'PP')}</span>`}
+      ${p.logo ? `<img class="kk-logo" src="${esc(kartuImgSrc(p.logo))}" alt="" onerror="this.remove()">` : `<span class="kk-logo-teks">${esc(p.logo_teks || 'PP')}</span>`}
       <div class="kk-kop-teks">
         <strong>${esc(p.nama_pesantren || 'Pondok Pesantren')}</strong>
         <span>${esc(p.alamat || '')}</span>
@@ -485,8 +502,8 @@ function kartuKepulanganHTML(d) {
         <div class="kk-ttd-blok">
           <strong>Mudir</strong>
           <div class="kk-ttd-ttd">
-            ${p.ttd_mudir ? `<img class="kk-ttd-img" src="${esc(p.ttd_mudir)}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
-            ${p.cap ? `<img class="kk-ttd-capov" src="${esc(p.cap)}" alt="" onerror="this.remove()">` : ''}
+            ${p.ttd_mudir ? `<img class="kk-ttd-img" src="${esc(kartuImgSrc(p.ttd_mudir))}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
+            ${p.cap ? `<img class="kk-ttd-capov" src="${esc(kartuImgSrc(p.cap))}" alt="" onerror="this.remove()">` : ''}
           </div>
           <span>${esc(p.mudir || '')}</span>
         </div>
@@ -496,12 +513,13 @@ function kartuKepulanganHTML(d) {
         <div class="kk-ttd-blok">
           <strong>Bendahara</strong>
           <div class="kk-ttd-ttd">
-            ${p.ttd_bendahara ? `<img class="kk-ttd-img" src="${esc(p.ttd_bendahara)}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
+            ${p.ttd_bendahara ? `<img class="kk-ttd-img" src="${esc(kartuImgSrc(p.ttd_bendahara))}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
           </div>
           <span>${esc(p.bendahara || '')}</span>
         </div>
       </div>
     </div>
+    <div class="kk-foot">Dokumen diterbitkan otomatis dari Portal Wali pada ${tglPanjang(d.hari_ini || '')}.</div>
   </div>`;
 }
 
@@ -514,15 +532,51 @@ window.openKartuModal = () => {
       <div class="kk-wrap">${kartuKepulanganHTML(d)}</div>
       <div class="kk-actions">
         <button type="button" class="btn btn-outline" id="kk-cancel">${icon('x', 15)}<span>Tutup</span></button>
-        <button type="button" class="btn" id="kk-unduh">${icon('download', 16)}<span>Unduh PDF (Potret)</span></button>
+        <button type="button" class="btn" id="kk-unduh">${icon('download', 16)}<span>Unduh JPG (Potret)</span></button>
         <button type="button" class="btn btn-outline" id="kk-cetak">${icon('fileText', 15)}<span>Cetak (Landscape)</span></button>
       </div>
-      <p class="muted" style="font-size:12px;margin-top:9px"><strong>Unduh PDF</strong> menghasilkan file <strong>potret</strong> untuk disimpan/dibagikan; <strong>Cetak</strong> menghasilkan halaman <strong>landscape</strong> untuk dicetak di kertas. Keduanya lewat dialog cetak browser — untuk unduh, pilih <em>Simpan sebagai PDF</em>.</p>`,
+      <p class="muted" style="font-size:12px;margin-top:9px"><strong>Unduh JPG</strong> mengunduh gambar kartu <strong>potret fullcolor</strong> langsung jadi file (siap dibagikan). <strong>Cetak</strong> membuka dialog cetak halaman <strong>landscape</strong> untuk dicetak di kertas — dari sana file juga bisa disimpan sebagai PDF bila perlu.</p>`,
   });
   modal.querySelector('#kk-cancel').onclick = close;
-  modal.querySelector('#kk-unduh').onclick = () => printKartu('portrait');
+  modal.querySelector('#kk-unduh').onclick = (e) => unduhKartuJPG(e.currentTarget);
   modal.querySelector('#kk-cetak').onclick = () => printKartu('landscape');
 };
+
+/* Unduh kartu sebagai JPG potret fullcolor (render elemen -> canvas -> file). */
+async function unduhKartuJPG(btn) {
+  const el = document.getElementById('kkKartuPreview');
+  if (!el) return;
+  if (typeof html2canvas !== 'function') { printKartu('portrait'); return; }
+  const semula = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = `${icon('refresh', 16)}<span>Membuat JPG…</span>`; }
+  try {
+    // Pastikan gambar selesai dimuat (logo/ttd/cap via proxy) sebelum dirender.
+    await Promise.all([...el.querySelectorAll('img')].map((img) => img.complete && img.naturalWidth ? Promise.resolve() : new Promise((res) => {
+      img.addEventListener('load', res, { once: true });
+      img.addEventListener('error', res, { once: true });
+      setTimeout(res, 4000);
+    })));
+    const canvas = await html2canvas(el, {
+      backgroundColor: '#ffffff',
+      scale: 2.5,
+      useCORS: true,
+      logging: false,
+    });
+    const kep = state.keuData['kepulangan'] || {};
+    const nis = String(kep.santri?.nis || 'tanpa-nis').replace(/[\\/:*?"<>|]+/g, '-');
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/jpeg', 0.92);
+    a.download = `KartuKepulangan_${nis}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Kartu Kepulangan (JPG) diunduh.', 'ok');
+  } catch (err) {
+    toast(`Gagal membuat JPG (${err.message}). Gunakan "Cetak (Landscape)" lalu Simpan sebagai PDF.`, 'bad');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = semula; }
+  }
+}
 
 /* Cetak kartu saja: unduh = A4 potret, cetak = A4 landscape (via @page dinamis). */
 function printKartu(orientation = 'portrait') {
