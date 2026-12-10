@@ -1234,6 +1234,12 @@ function renderWaliAkun() {
 
     ${installSection}
 
+    <div class="card">
+      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Tampilan Lama / Tidak Berubah?</span></h2></div>
+      <p class="muted" style="font-size:13px;margin:0 0 12px">Bersihkan cache aplikasi yang tersimpan di HP lalu muat ulang segar. Sesi login Anda tetap aman, tidak perlu login ulang.</p>
+      <button type="button" class="btn btn-outline" style="width:100%" onclick="resetAppCache()">${icon('refresh', 16)}<span>Reset Cache Aplikasi</span></button>
+    </div>
+
     <div class="card card-tahfidz">
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('lock', 16)}</span><span>Ganti Kata Sandi</span></h2></div>
       <form id="pwd-form">
@@ -1384,6 +1390,11 @@ function renderAdmin() {
           ${passwordField('pwd-new', 'Kata Sandi Baru (min. 6 karakter)', 'minlength="6" required')}
           <button class="btn" type="submit">Simpan Kata Sandi</button>
         </form>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Reset Cache Aplikasi</span></h2></div>
+        <p class="muted" style="font-size:13px;margin:0 0 12px">Bila tampilan tidak berubah setelah pembaruan, bersihkan cache browser HP ini lalu muat ulang segar (sesi login tetap aman).</p>
+        <button type="button" class="btn btn-outline" onclick="resetAppCache()">${icon('refresh', 15)}<span>Reset Cache Aplikasi</span></button>
       </div>`;
   }
 
@@ -1542,6 +1553,27 @@ window.goKeuanganSub = (sub, akun = '') => {
 window.toggleSaldo = () => {
   state.saldoVisible = !state.saldoVisible;
   render();
+};
+
+/* Bersihkan Cache Storage + service worker lama, lalu muat ulang dengan
+   parameter versi baru. Token sesi (localStorage) sengaja TIDAK dihapus. */
+window.resetAppCache = async () => {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch (e) {}
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+  } catch (e) {}
+  toast('Cache aplikasi dibersihkan, memuat ulang…', 'ok');
+  const u = new URL(location.href);
+  u.searchParams.set('_v', String(Date.now()));
+  setTimeout(() => location.replace(u.toString()), 350);
 };
 window.setKeuSub = (sub) => { state.keuSub = sub; render(); loadKeuangan(sub); };
 window.setKeuAkun = (akun) => { state.keuAkun = akun; render(); loadKeuangan('mutasi'); };
