@@ -26,6 +26,7 @@ const state = {
   previewChild: null,
   deferredPrompt: null,
   loading: false,
+  saldoVisible: false,
 };
 
 /* ---------------- Monochrome SVG Icons ---------------- */
@@ -54,6 +55,24 @@ const ICON_PATHS = {
   coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/>',
   fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+  calendarCheck: '<path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+  chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+  bookOpen: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+  layoutGrid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  award: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>',
+  messageSquare: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  graduationCap: '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M14 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  landmark: '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
+  shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
 };
 
 function icon(name, size = 17) {
@@ -357,19 +376,190 @@ function summarizeTahfidz(data) {
   const sortedZ = [...ziyadah].sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
   const lastSetor = sortedZ[0] || null;
   const pctMushaf = Math.min(100, Math.round((pages / 604) * 100));
+  // Rata-rata nilai mengikuti Tahfidzku: ziyadah + tahsin + mutqin (murojaah tidak ikut).
+  const nilaiList = [...ziyadah, ...mutqin, ...tahsin]
+    .map((r) => Number(r.nilai))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const avgNilai = nilaiList.length ? Math.round(nilaiList.reduce((a, b) => a + b, 0) / nilaiList.length) : 0;
+  const catatan = [...(data.catatan || [])].sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
   return {
     pages,
     pctMushaf,
     juzText,
     totalZiyadah: ziyadah.length,
+    totalBacaan: (data.ziyadahBacaan || []).length,
     totalTahsin: tahsin.length,
     totalMurojaah: murojaah.length,
     totalMutqin: mutqin.length,
+    totalTalim: (data.jurnalTalim || []).length,
+    totalRaport: (data.raport || []).length,
     hadirTotal: hadir.length,
     hadirCount,
     pctHadir,
     lastSetor,
+    avgNilai,
+    lastCatatan: catatan[0] || null,
+    ustadzNames: (data.ustadz || []).map((u) => u.nama).filter(Boolean),
+    halaqahNames: (data.halaqah || []).map((h) => h.nama).filter(Boolean),
   };
+}
+
+/* Fitur Tahfidzku aktif? (semantik sama dengan Store.hasFeature: kunci tidak
+   ada berarti aktif; payload lama tanpa settings berarti semua aktif.) */
+function tahfidzFeature(data, key) {
+  const f = data?.settings?.features;
+  if (!f || typeof f !== 'object') return true;
+  return f[key] === undefined ? true : Boolean(f[key]);
+}
+
+const MONTH_NAMES_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+function fmtPeriode(p) {
+  const m = String(p || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return p || '-';
+  return `${MONTH_NAMES_ID[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+}
+
+function rpMask(n) {
+  return state.saldoVisible ? rp(n) : 'Rp ••••••';
+}
+
+/* ---------------- Kartu Kepulangan (pratinjau + cetak/PDF) ---------------- */
+function tglPanjang(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return esc(d || '-');
+  return `${Number(m[3])} ${MONTH_NAMES_ID[Number(m[2]) - 1] || m[2]} ${m[1]}`;
+}
+
+function tglSingkat(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(d || '-');
+  return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
+}
+
+function kartuKepulanganHTML(d) {
+  const p = d.profil || {};
+  const s = d.santri || {};
+  const statusTeks = d.lunas ? 'LUNAS' : (d.kesanggupan ? 'SURAT KESANGGUPAN' : (d.siap ? 'RENCANA PEMBAYARAN' : 'BELUM LENGKAP'));
+  const rows = d.tagihan || d.rows || [];
+  const belum = rows.filter((r) => Number(r.sisa || 0) > 0);
+  const planOf = (r) => {
+    if (r.rencana) return 'Rencana ' + tglPanjang(r.rencana);
+    if (r.per_angsur && r.per_angsur.length) return `Angsur ${r.per_angsur.length}x — ` + r.per_angsur.map((a) => `${tglSingkat(a.tanggal)}${Number(a.nominal || 0) > 0 ? ` (${rp(a.nominal)})` : ''}`).join(', ');
+    if (r.angsur && r.angsur.length) return `Angsur ${r.angsur.length}x — ` + r.angsur.map((t) => tglSingkat(t)).join(', ');
+    return '—';
+  };
+  const baris = belum.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.periode)}</td><td class="num">${esc(rp(r.tampil_sisa ?? r.sisa))}</td><td>${esc(planOf(r))}</td></tr>`).join('');
+  const kes = d.kesanggupan && typeof d.kesanggupan === 'object' ? d.kesanggupan : null;
+  return `
+  <div class="kk-kartu" id="kkKartuPreview">
+    <div class="kk-kop">
+      ${p.logo ? `<img class="kk-logo" src="${esc(p.logo)}" alt="" onerror="this.remove()">` : `<span class="kk-logo-teks">${esc(p.logo_teks || 'PP')}</span>`}
+      <div class="kk-kop-teks">
+        <strong>${esc(p.nama_pesantren || 'Pondok Pesantren')}</strong>
+        <span>${esc(p.alamat || '')}</span>
+      </div>
+    </div>
+    <div class="kk-judul">KARTU KEPULANGAN</div>
+    <div class="kk-identitas">
+      <div><span>NIS</span><strong>${esc(s.nis || '-')}</strong></div>
+      <div><span>Nama</span><strong>${esc(s.nama || '-')}</strong></div>
+      <div><span>Kelas</span><strong>${esc(s.kelas || '-')}</strong></div>
+      <div><span>Asrama</span><strong>${esc(s.asrama || '-')}</strong></div>
+    </div>
+    <div class="kk-status${d.lunas ? ' kk-status-lunas' : ''}">
+      <div><span>Status Tagihan</span><strong>${esc(statusTeks)}</strong></div>
+      <div><span>Tanggal Kepulangan</span><strong>${d.tanggal_kepulangan ? tglPanjang(d.tanggal_kepulangan) : 'Belum diatur'}</strong></div>
+    </div>
+    ${belum.length ? `
+    <table class="kk-tabel">
+      <thead><tr><th style="text-align:left">Tagihan</th><th style="text-align:left">Periode</th><th class="num">Sisa</th><th style="text-align:left">Rencana / Angsur</th></tr></thead>
+      <tbody>${baris}</tbody>
+    </table>` : `<div class="kk-lunas-notice">&#10004; SELURUH TAGIHAN SUDAH LUNAS</div>`}
+    ${kes ? `<div class="kk-kes"><strong>Surat Kesanggupan</strong>${kes.batas ? ` — batas ${esc(tglPanjang(kes.batas))}` : ''}${kes.catatan ? `<br>${esc(kes.catatan)}` : ''}</div>` : ''}
+    <div class="kk-ttd">
+      <div class="kk-ttd-kiri">
+        <span class="kk-ttd-kecil">Mengetahui,</span>
+        <div class="kk-ttd-blok">
+          <strong>Mudir</strong>
+          <div class="kk-ttd-ttd">
+            ${p.ttd_mudir ? `<img class="kk-ttd-img" src="${esc(p.ttd_mudir)}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
+            ${p.cap ? `<img class="kk-ttd-capov" src="${esc(p.cap)}" alt="" onerror="this.remove()">` : ''}
+          </div>
+          <span>${esc(p.mudir || '')}</span>
+        </div>
+      </div>
+      <div class="kk-ttd-kanan">
+        <span>${esc(p.kota || '')}${p.kota ? ', ' : ''}${tglPanjang(d.hari_ini || '')}</span>
+        <div class="kk-ttd-blok">
+          <strong>Bendahara</strong>
+          <div class="kk-ttd-ttd">
+            ${p.ttd_bendahara ? `<img class="kk-ttd-img" src="${esc(p.ttd_bendahara)}" alt="" onerror="this.remove()">` : '<div class="kk-ttd-ruang"></div>'}
+          </div>
+          <span>${esc(p.bendahara || '')}</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+window.openKartuModal = () => {
+  const d = state.keuData['kepulangan'];
+  if (!d) return;
+  const { modal, close } = openDialog({
+    title: 'Kartu Kepulangan',
+    bodyHtml: `
+      <div class="kk-wrap">${kartuKepulanganHTML(d)}</div>
+      <div class="row-between" style="margin-top:14px">
+        <button type="button" class="btn btn-outline" id="kk-cancel">${icon('x', 15)}<span>Tutup</span></button>
+        <button type="button" class="btn" id="kk-print">${icon('download', 16)}<span>Cetak / Simpan PDF</span></button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:9px">Di dialog cetak, pilih printer atau <strong>Simpan sebagai PDF</strong> untuk mengunduh kartu.</p>`,
+  });
+  modal.querySelector('#kk-cancel').onclick = close;
+  modal.querySelector('#kk-print').onclick = () => printKartu();
+};
+
+function printKartu() {
+  const src = document.getElementById('kkKartuPreview');
+  if (!src) return;
+  let root = document.getElementById('kkPrintRoot');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'kkPrintRoot';
+    document.body.appendChild(root);
+  }
+  root.innerHTML = '';
+  root.appendChild(src.cloneNode(true));
+  root.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  window.print();
+}
+
+/* Peta Blok Hafalan: per juz, halaman penuh & tersentuh dari ziyadah + mutqin
+   (sumber hitungan yang sama dengan total hafalan Tahfidzku). */
+function blokHafalanData(data) {
+  const recs = [...(data.ziyadahHafalan || []), ...(data.mutqin || [])];
+  let full = new Set();
+  let touched = new Set();
+  if (typeof cakupanHalaman === 'function' && recs.length) {
+    const cov = cakupanHalaman(recs);
+    full = cov.full;
+    touched = cov.touched;
+  }
+  const starts = (typeof JUZ_PAGES !== 'undefined' && JUZ_PAGES.length >= 30) ? JUZ_PAGES : null;
+  const out = [];
+  for (let j = 1; j <= 30; j++) {
+    const a = starts ? starts[j - 1] : (j - 1) * 20 + 1;
+    const b = starts ? (starts[j] ? starts[j] - 1 : 604) : a + 19;
+    let f = 0;
+    let t = 0;
+    for (let p = a; p <= b; p++) {
+      if (full.has(p)) f++;
+      if (touched.has(p)) t++;
+    }
+    out.push({ juz: j, from: a, to: b, total: b - a + 1, full: f, touched: t, pct: Math.round((f / (b - a + 1)) * 100) });
+  }
+  return out;
 }
 
 function setoranTitle(rec) {
@@ -421,7 +611,7 @@ function renderTopbar(isAdminMode) {
           <button class="btn btn-sm btn-ghost btn-icon" onclick="refreshCurrent()" aria-label="Muat ulang data" title="Muat ulang">
             ${icon('refresh', 16)}
           </button>
-          <button class="btn btn-sm btn-ghost" onclick="logout()" aria-label="Keluar dari portal">
+          <button class="btn btn-sm btn-ghost btn-logout" onclick="logout()" aria-label="Keluar dari portal">
             ${icon('logout', 15)}<span>Keluar</span>
           </button>
         </div>
@@ -456,6 +646,44 @@ function renderChildBar() {
   `;
 }
 
+/* Menu-menu Beranda (m-banking style): ikon SVG + label + hitungan. */
+function tahfidzMenuItems(thData, thSum) {
+  const feat = (k) => tahfidzFeature(thData, k);
+  const items = [];
+  if (feat('presensi')) items.push(['kehadiran', 'calendarCheck', 'Kehadiran', `${thSum.hadirCount}/${thSum.hadirTotal} sesi`, 'sky']);
+  if (feat('ziyadah') || feat('mutqin')) items.push(['blok', 'layers', 'Blok Hafalan', `${thSum.pages} hal`, 'emerald']);
+  if (feat('ziyadah')) items.push(['ziyadah', 'bookmark', 'Ziyadah Hafalan', `${thSum.totalZiyadah}x setor`, 'emerald']);
+  if (feat('ziyadah')) items.push(['bacaan', 'bookOpen', 'Ziyadah Bacaan', `${thSum.totalBacaan}x setor`, 'sky']);
+  if (feat('tahsin')) items.push(['tahsin', 'target', 'Tahsin', `${thSum.totalTahsin}x setor`, 'sage']);
+  if (feat('mutqin')) items.push(['mutqin', 'star', 'Mutqin', `${thSum.totalMutqin}x ujian`, 'amber']);
+  if (feat('murojaah')) items.push(['murojaah', 'repeat', 'Murojaah', `${thSum.totalMurojaah}x setor`, 'violet']);
+  if (feat('talim')) items.push(['talim', 'graduationCap', 'Jurnal Talim', `${thSum.totalTalim}x kajian`, 'indigo']);
+  if (feat('raport')) items.push(['raport', 'award', 'Raport', thSum.totalRaport ? `${thSum.totalRaport} raport` : 'Lihat nilai', 'amber']);
+  items.push(['catatan', 'messageSquare', 'Catatan Ustadz', `${(thData.catatan || []).length} catatan`, 'rose']);
+  items.push(['profil', 'user', 'Profil Santri', thSum.halaqahNames[0] || 'Detail anak', 'sky']);
+  return items;
+}
+
+function keuanganMenuItems() {
+  return [
+    ['tagihan', '', 'receipt', 'Biaya Tagihan', 'Tagihan & sisa', 'amber'],
+    ['mutasi', 'uang-saku', 'coins', 'Mutasi Uang Saku', 'Saldo & mutasi', 'emerald'],
+    ['mutasi', 'tabungan', 'landmark', 'Mutasi Tabungan', 'Saldo & mutasi', 'sky'],
+    ['mutasi', 'tagihan-lain', 'fileText', 'Mutasi Tagihan Lain', 'Saldo & mutasi', 'indigo'],
+    ['riwayat', '', 'history', 'Riwayat Pembayaran', 'Yang sudah dibayar', 'sage'],
+    ['kepulangan', '', 'ticket', 'Kartu Kepulangan', 'Rencana & angsuran', 'rose'],
+  ];
+}
+
+function menuTileHtml(onclick, icoName, label, sub, tone) {
+  return `
+    <button type="button" class="menu-tile" onclick="${onclick}">
+      <span class="menu-ico tone-${tone}">${icon(icoName, 22)}</span>
+      <span class="menu-label">${esc(label)}</span>
+      ${sub ? `<span class="menu-sub">${esc(sub)}</span>` : ''}
+    </button>`;
+}
+
 function renderWaliBeranda() {
   const ch = activeChild();
   if (!ch) return '';
@@ -465,85 +693,140 @@ function renderWaliBeranda() {
   const thOk = ov.tahfidz?.ok;
   const thData = thOk ? ov.tahfidz.data : null;
   const thSum = summarizeTahfidz(thData);
-
   const keuOk = ov.keuangan?.ok;
   const keu = keuOk ? ov.keuangan.data : null;
-  const isPreview = state.user?.role === 'admin' && state.previewChild;
 
-  return `
+  const sTh = thData?.santri || {};
+  const sKeu = keu?.santri || {};
+  const namaSantri = sTh.nama || sKeu.nama || ch.nama_santri || '-';
+  const kelasLabel = [sTh.tingkat, sTh.kelas || sKeu.kelas].filter(Boolean).join(' ') || ch.kelas || '';
+  const asrama = sKeu.asrama && sKeu.asrama !== '-' ? sKeu.asrama : '';
+  const metaBits = [`NIS ${ch.nis || sTh.nis || sKeu.nis || '-'}`, kelasLabel, asrama ? `Asrama ${asrama}` : ''].filter(Boolean).join(' · ');
+
+  const saldo = keu?.saldo || {};
+  const totalSaldo = saldo.total !== undefined && saldo.total !== null
+    ? Number(saldo.total)
+    : Number(saldo.uang_saku || 0) + Number(saldo.tabungan || 0) + Number(saldo.tagihan_lain || 0);
+  const tb = keu?.tagihan_bulan || {};
+  const sisaBulan = Number(tb.sisa || 0);
+  const persenBulan = tb.total ? Math.min(100, Math.round((Number(tb.dibayar || 0) / Number(tb.total)) * 100)) : 100;
+  const tunggakanTotal = Number(keu?.tunggakan?.total || 0);
+
+  const heroPills = state.children.length > 1 ? `
+    <div class="hero-pills" role="tablist" aria-label="Pilih santri">
+      ${state.children.map((c) => `<button type="button" class="hero-pill ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')">${esc(c.nama_santri)}</button>`).join('')}
+    </div>` : '';
+
+  const heroKeu = !keuOk ? `
+      <div class="hero-alert">${icon('alert', 16)}<span>${esc(ov.keuangan?.error || 'Data keuangan belum tersedia.')}</span></div>` : `
+      <div class="hero-saldo">
+        <div class="hero-saldo-left">
+          <div class="hero-saldo-label">Total Saldo ${esc(namaSantri.split(' ')[0])}</div>
+          <div class="hero-saldo-value num" id="heroSaldoValue">${esc(rpMask(totalSaldo))}</div>
+        </div>
+        <button type="button" class="hero-eye" onclick="toggleSaldo()" aria-label="${state.saldoVisible ? 'Sembunyikan saldo' : 'Tampilkan saldo'}">${icon(state.saldoVisible ? 'eyeOff' : 'eye', 18)}</button>
+      </div>
+      <div class="hero-saldo-grid">
+        <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'uang-saku')">
+          <span class="hero-chip-ico">${icon('coins', 16)}</span>
+          <span class="hero-chip-txt"><span>Uang Saku</span><strong class="num">${esc(rpMask(saldo.uang_saku || 0))}</strong></span>
+        </button>
+        <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'tabungan')">
+          <span class="hero-chip-ico">${icon('landmark', 16)}</span>
+          <span class="hero-chip-txt"><span>Tabungan</span><strong class="num">${esc(rpMask(saldo.tabungan || 0))}</strong></span>
+        </button>
+        <button type="button" class="hero-chip" onclick="goKeuanganSub('mutasi', 'tagihan-lain')">
+          <span class="hero-chip-ico">${icon('receipt', 16)}</span>
+          <span class="hero-chip-txt"><span>Tagihan Lain</span><strong class="num">${esc(rpMask(saldo.tagihan_lain || 0))}</strong></span>
+        </button>
+      </div>
+      <button type="button" class="hero-tagihan" onclick="goKeuanganSub('tagihan')">
+        <span class="hero-tagihan-ico">${icon(sisaBulan > 0 ? 'receipt' : 'shieldCheck', 18)}</span>
+        <span class="hero-tagihan-main">
+          <span class="hero-tagihan-label">Tagihan ${esc(fmtPeriode(tb.periode || keu.periode))}
+            ${tunggakanTotal > 0 ? `<span class="hero-tagihan-pill">Tunggakan ${esc(rpMask(tunggakanTotal))}</span>` : ''}
+          </span>
+          <span class="hero-tagihan-sub">${sisaBulan > 0 ? `Sisa ${rpMask(sisaBulan)} · terbayar ${persenBulan}% dari ${rpMask(tb.total || 0)}` : 'Lunas bulan ini — tidak ada sisa tagihan'}</span>
+          <span class="progress-track hero-progress"><span class="progress-fill" style="width:${persenBulan}%"></span></span>
+        </span>
+        ${icon('chevronRight', 18)}
+      </button>`;
+
+  const ringkasanTh = !thOk ? `
+    <div class="card card-tahfidz">
+      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('book', 16)}</span><span>Ringkasan Tahfidz</span></h2></div>
+      <div class="alert alert-warn">${icon('alert', 16)}<span>${esc(ov.tahfidz?.error || 'Data tahfidz belum tersedia.')}</span></div>
+    </div>` : `
     <div class="card card-tahfidz">
       <div class="card-header">
         <h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('book', 16)}</span><span>Ringkasan Tahfidz</span></h2>
-        ${!isPreview ? `<button class="btn btn-sm btn-outline" onclick="switchWaliTab('tahfidz')"><span>Detail</span>${icon('arrowRight', 14)}</button>` : ''}
+        <button class="btn btn-sm btn-outline" onclick="goTahfidzSub('blok')"><span>Blok Hafalan</span>${icon('arrowRight', 14)}</button>
       </div>
-      ${!thOk ? `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(ov.tahfidz?.error || 'Data tahfidz belum tersedia.')}</span></div>` : `
-        <div class="grid-3">
-          <div class="stat-box stat-emerald">
-            <div class="stat-label">Hafalan Penuh</div>
-            <div class="stat-value">${thSum.pages} hal</div>
-            <div class="stat-sub">${esc(thSum.juzText)} (${thSum.pctMushaf}% mushaf)</div>
-            <div class="progress-track"><div class="progress-fill" style="width:${thSum.pctMushaf}%"></div></div>
-          </div>
-          <div class="stat-box stat-sky">
-            <div class="stat-label">Setoran Ziyadah</div>
-            <div class="stat-value">${thSum.totalZiyadah}x</div>
-            <div class="stat-sub">Murojaah ${thSum.totalMurojaah}x</div>
-          </div>
-          <div class="stat-box stat-sage">
-            <div class="stat-label">Kehadiran</div>
-            <div class="stat-value">${thSum.pctHadir}%</div>
-            <div class="stat-sub">${thSum.hadirCount} dari ${thSum.hadirTotal} sesi</div>
-          </div>
+      <div class="ring-summary">
+        <div class="ring-progress" style="--pct:${thSum.pctMushaf}" role="img" aria-label="Hafalan ${thSum.pctMushaf}% dari mushaf">
+          <div class="ring-center"><strong>${thSum.pctMushaf}%</strong><span>mushaf</span></div>
         </div>
-        ${thSum.lastSetor ? `
-          <div class="highlight-row">
-            <div>
-              <span class="muted">Ziyadah Terakhir (${fmtDate(thSum.lastSetor.tanggal)}):</span>
-              <strong>${esc(setoranTitle(thSum.lastSetor))}</strong>
-            </div>
-            ${thSum.lastSetor.nilai ? `<span class="badge badge-ok">Nilai ${esc(thSum.lastSetor.nilai)}</span>` : ''}
-          </div>` : ''}
-      `}
-    </div>
+        <div class="ring-stats">
+          <div class="ring-row"><span class="ring-row-ico tone-emerald">${icon('bookmark', 15)}</span><span class="ring-row-txt"><strong>${thSum.pages} halaman</strong><span>Hafalan penuh · ${esc(thSum.juzText)}</span></span></div>
+          <div class="ring-row"><span class="ring-row-ico tone-sky">${icon('calendarCheck', 15)}</span><span class="ring-row-txt"><strong>Kehadiran ${thSum.pctHadir}%</strong><span>${thSum.hadirCount} dari ${thSum.hadirTotal} sesi halaqah</span></span></div>
+          <div class="ring-row"><span class="ring-row-ico tone-amber">${icon('award', 15)}</span><span class="ring-row-txt"><strong>Rata-rata nilai ${thSum.avgNilai || '-'}</strong><span>Ziyadah · Tahsin · Mutqin</span></span></div>
+        </div>
+      </div>
+      ${thSum.lastSetor ? `
+        <button type="button" class="highlight-row highlight-btn" onclick="goTahfidzSub('ziyadah')">
+          <span><span class="muted">Ziyadah terakhir (${fmtDate(thSum.lastSetor.tanggal)}):</span> <strong>${esc(setoranTitle(thSum.lastSetor))}</strong></span>
+          ${thSum.lastSetor.nilai ? `<span class="badge badge-ok">Nilai ${esc(thSum.lastSetor.nilai)}</span>` : ''}
+        </button>` : ''}
+      <div class="ring-meta">
+        <span>${icon('layers', 14)}<span>Halaqah: <strong>${esc(thSum.halaqahNames.join(', ') || sTh.halaqah || '-')}</strong></span></span>
+        <span>${icon('graduationCap', 14)}<span>Ustadz: <strong>${esc(thSum.ustadzNames.join(', ') || '-')}</strong></span></span>
+      </div>
+      ${thSum.lastCatatan ? `
+        <div class="ring-catatan">
+          <span class="ring-catatan-ico">${icon('messageSquare', 15)}</span>
+          <span><em>“${esc(thSum.lastCatatan.isi)}”</em><span class="muted"> — Catatan ustadz, ${fmtDate(thSum.lastCatatan.tanggal)}</span></span>
+        </div>` : ''}
+    </div>`;
 
-    <div class="card card-keuangan">
+  const menuTh = !thOk ? '' : `
+    <div class="card">
       <div class="card-header">
-        <h2 class="card-title"><span class="card-ico card-ico-amber">${icon('wallet', 16)}</span><span>Ringkasan Keuangan</span></h2>
-        ${!isPreview ? `<button class="btn btn-sm btn-outline" onclick="switchWaliTab('keuangan')"><span>Detail</span>${icon('arrowRight', 14)}</button>` : ''}
+        <h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('bookOpen', 16)}</span><span>Menu Tahfidz</span></h2>
+        <span class="muted" style="font-size:12px">Semua perkembangan ananda</span>
       </div>
-      ${!keuOk ? `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(ov.keuangan?.error || 'Data keuangan belum tersedia.')}</span></div>` : `
-        <div class="grid-3" style="margin-bottom:10px">
-          <div class="stat-box stat-amber">
-            <div class="stat-label">${icon('coins', 13)}<span>Uang Saku</span></div>
-            <div class="stat-value">${rp(keu.saldo?.uang_saku)}</div>
-          </div>
-          <div class="stat-box stat-sky">
-            <div class="stat-label">${icon('building', 13)}<span>Tabungan</span></div>
-            <div class="stat-value">${rp(keu.saldo?.tabungan)}</div>
-          </div>
-          <div class="stat-box stat-indigo">
-            <div class="stat-label">${icon('fileText', 13)}<span>Tagihan Lain</span></div>
-            <div class="stat-value">${rp(keu.saldo?.tagihan_lain)}</div>
-          </div>
+      <div class="menu-grid">
+        ${tahfidzMenuItems(thData, thSum).map(([k, ico, lbl, sub, tone]) => menuTileHtml(`goTahfidzSub('${k}')`, ico, lbl, sub, tone)).join('')}
+      </div>
+    </div>`;
+
+  const menuKeu = !keuOk ? '' : `
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="card-ico card-ico-amber">${icon('wallet', 16)}</span><span>Menu Keuangan</span></h2>
+        <span class="muted" style="font-size:12px">Saldo, tagihan & kepulangan</span>
+      </div>
+      <div class="menu-grid">
+        ${keuanganMenuItems().map(([sub, akun, ico, lbl, sub2, tone]) => menuTileHtml(akun ? `goKeuanganSub('${sub}', '${akun}')` : `goKeuanganSub('${sub}')`, ico, lbl, sub2, tone)).join('')}
+      </div>
+    </div>`;
+
+  return `
+    <section class="hero-bank" aria-label="Saldo dan tagihan">
+      <div class="hero-top">
+        <span class="avatar-mono avatar-hero" aria-hidden="true">${esc(initials(namaSantri))}</span>
+        <div class="hero-id">
+          <div class="hero-greet">Assalamu'alaikum${state.user?.nama ? `, ${esc(state.user.nama)}` : ''}</div>
+          <div class="hero-name">${esc(namaSantri)}</div>
+          <div class="hero-meta">${esc(metaBits)}</div>
         </div>
-        <div class="grid-2">
-          <div class="stat-box ${(keu.tagihan_bulan?.sisa || 0) > 0 ? 'stat-amber' : 'stat-emerald'}">
-            <div class="stat-label">Sisa Tagihan (${esc(keu.periode || '-')})</div>
-            <div class="stat-value">
-              ${rp(keu.tagihan_bulan?.sisa || 0)}
-            </div>
-            <div class="stat-sub">Terbayar ${keu.tagihan_bulan?.persen ?? 100}% dari ${rp(keu.tagihan_bulan?.total || 0)}</div>
-          </div>
-          <div class="stat-box ${(keu.tunggakan?.total || 0) > 0 ? 'stat-rose' : 'stat-emerald'}">
-            <div class="stat-label">Tunggakan Periode Lalu</div>
-            <div class="stat-value">
-              ${rp(keu.tunggakan?.total || 0)}
-            </div>
-            <div class="stat-sub">${keu.tunggakan?.jumlah || 0} tagihan belum lunas</div>
-          </div>
-        </div>
-      `}
-    </div>
+        <span class="hero-badge">${icon('shieldCheck', 14)}<span>Portal Wali</span></span>
+      </div>
+      ${heroPills}
+      ${heroKeu}
+    </section>
+    ${ringkasanTh}
+    ${menuTh}
+    ${menuKeu}
   `;
 }
 
@@ -555,23 +838,63 @@ function renderWaliTahfidz() {
   if (data._error) return `<div class="card"><div class="alert alert-warn">${icon('alert', 16)}<span>${esc(data._error)}</span></div></div>`;
 
   const sum = summarizeTahfidz(data);
-  const sub = state.tahfidzSub;
-
+  let sub = state.tahfidzSub === 'hafalan' ? 'ziyadah' : state.tahfidzSub;
+  const feat = (k) => tahfidzFeature(data, k);
   const listByDate = (arr) => [...(arr || [])].sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')));
 
+  const SUBS = [
+    ['blok', 'Blok Hafalan', 'layers', (feat('ziyadah') || feat('mutqin')) ? '' : 'ziyadah'],
+    ['ziyadah', `Ziyadah (${sum.totalZiyadah})`, 'bookmark', feat('ziyadah') ? '' : 'ziyadah'],
+    ['bacaan', `Ziyadah Bacaan (${sum.totalBacaan})`, 'bookOpen', feat('ziyadah') ? '' : 'ziyadah'],
+    ['tahsin', `Tahsin (${sum.totalTahsin})`, 'target', feat('tahsin') ? '' : 'tahsin'],
+    ['mutqin', `Mutqin (${sum.totalMutqin})`, 'star', feat('mutqin') ? '' : 'mutqin'],
+    ['murojaah', `Murojaah (${sum.totalMurojaah})`, 'repeat', feat('murojaah') ? '' : 'murojaah'],
+    ['kehadiran', `Kehadiran (${sum.hadirTotal})`, 'calendarCheck', feat('presensi') ? '' : 'presensi'],
+    ['talim', `Jurnal Talim (${sum.totalTalim})`, 'graduationCap', feat('talim') ? '' : 'talim'],
+    ['raport', `Raport (${sum.totalRaport})`, 'award', feat('raport') ? '' : 'raport'],
+    ['catatan', `Catatan (${(data.catatan || []).length})`, 'messageSquare', ''],
+    ['profil', 'Profil Santri', 'user', ''],
+  ].filter((s) => !s[3]);
+  if (!SUBS.some((s) => s[0] === sub)) sub = SUBS[0][0];
+
+  const setoranRows = (rows, emptyIco, emptyTitle, emptyDesc, badgeDefault) => rows.length ? rows.map((r) => `
+    <div class="list-item">
+      <div class="list-main">
+        <div class="list-title">${esc(setoranTitle(r))}</div>
+        <div class="list-meta">${fmtDate(r.tanggal)}${r.catatan ? ' &middot; ' + esc(r.catatan) : ''}</div>
+      </div>
+      <div class="list-right">
+        ${r.nilai !== undefined && r.nilai !== null && r.nilai !== '' ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : `<span class="badge badge-info">${badgeDefault}</span>`}
+      </div>
+    </div>`).join('') : renderEmpty(emptyIco, emptyTitle, emptyDesc);
+
   let content = '';
-  if (sub === 'hafalan') {
-    const rows = listByDate(data.ziyadahHafalan);
-    content = rows.length ? rows.map((r) => `
-      <div class="list-item">
-        <div class="list-main">
-          <div class="list-title">${esc(setoranTitle(r))}</div>
-          <div class="list-meta">${fmtDate(r.tanggal)}${r.catatan ? ' &middot; ' + esc(r.catatan) : ''}</div>
-        </div>
-        <div class="list-right">
-          ${r.nilai ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : '<span class="badge badge-info">Setoran</span>'}
-        </div>
-      </div>`).join('') : renderEmpty('book', 'Belum ada setoran ziyadah', 'Riwayat setoran hafalan baru akan tampil di sini.');
+  if (sub === 'blok') {
+    const blok = blokHafalanData(data);
+    const terisi = blok.filter((b) => b.touched > 0);
+    content = `
+      <div class="blok-summary">
+        <div class="stat-box stat-emerald"><div class="stat-label">Hafalan Penuh</div><div class="stat-value">${sum.pages} hal</div><div class="stat-sub">${esc(sum.juzText)} (${sum.pctMushaf}% mushaf)</div></div>
+        <div class="stat-box stat-sky"><div class="stat-label">Juz Tersentuh</div><div class="stat-value">${terisi.length} / 30</div><div class="stat-sub">dari ziyadah + mutqin</div></div>
+      </div>
+      <div class="blok-grid" role="img" aria-label="Peta blok hafalan per juz">
+        ${blok.map((b) => `
+          <div class="blok-cell ${b.full === b.total ? 'blok-full' : (b.touched > 0 ? 'blok-part' : '')}" title="Juz ${b.juz}: ${b.full}/${b.total} halaman penuh">
+            <strong>${b.juz}</strong>
+            <span>${b.full}/${b.total}</span>
+            <span class="blok-bar"><span style="width:${b.pct}%"></span></span>
+          </div>`).join('')}
+      </div>
+      <div class="list-meta" style="text-align:center">Angka = halaman penuh / total halaman tiap juz · blok hijau = juz tuntas</div>
+      ${terisi.length ? `<div style="margin-top:10px">${terisi.map((b) => `
+        <div class="list-item">
+          <div class="list-main"><div class="list-title">Juz ${b.juz}</div><div class="list-meta">Halaman mushaf ${b.from}–${b.to}</div></div>
+          <div class="list-right"><span class="badge ${b.full === b.total ? 'badge-ok' : 'badge-info'}">${b.full}/${b.total} hal penuh</span></div>
+        </div>`).join('')}</div>` : ''}`;
+  } else if (sub === 'ziyadah') {
+    content = setoranRows(listByDate(data.ziyadahHafalan), 'bookmark', 'Belum ada setoran ziyadah hafalan', 'Riwayat setoran hafalan baru akan tampil di sini.', 'Ziyadah');
+  } else if (sub === 'bacaan') {
+    content = setoranRows(listByDate(data.ziyadahBacaan), 'bookOpen', 'Belum ada ziyadah bacaan', 'Setoran bacaan ziyadah akan tampil di sini.', 'Bacaan');
   } else if (sub === 'tahsin') {
     const rows = listByDate(data.tahsin);
     content = rows.length ? rows.map((r) => `
@@ -581,40 +904,90 @@ function renderWaliTahfidz() {
           <div class="list-meta">${fmtDate(r.tanggal)}${r.catatan ? ' &middot; ' + esc(r.catatan) : ''}</div>
         </div>
         <div class="list-right">${r.nilai ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : ''}</div>
-      </div>`).join('') : renderEmpty('book', 'Belum ada data tahsin', 'Catatan bacaan tahsin akan tampil di sini.');
-  } else if (sub === 'murojaah') {
-    const rows = listByDate(data.murojaah);
-    content = rows.length ? rows.map((r) => `
-      <div class="list-item">
-        <div class="list-main">
-          <div class="list-title">${esc(setoranTitle(r))}</div>
-          <div class="list-meta">${fmtDate(r.tanggal)}${r.catatan ? ' &middot; ' + esc(r.catatan) : ''}</div>
-        </div>
-        <div class="list-right">${r.nilai ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : '<span class="badge badge-info">Murojaah</span>'}</div>
-      </div>`).join('') : renderEmpty('refresh', 'Belum ada data murojaah', 'Riwayat pengulangan hafalan akan tampil di sini.');
+      </div>`).join('') : renderEmpty('target', 'Belum ada data tahsin', 'Catatan bacaan tahsin akan tampil di sini.');
   } else if (sub === 'mutqin') {
     const rows = listByDate(data.mutqin);
-    content = rows.length ? rows.map((r) => `
+    content = rows.length ? rows.map((r) => {
+      let span = setoranTitle(r);
+      if (r.totalHafalan) span += ` · ${esc(r.totalHafalan)} hlm`;
+      else if (typeof computeHafalan === 'function' && r.sAwal) { try { span += ` · ${esc(formatHafalan(computeHafalan(r.sAwal, r.aAwal, r.sAkhir, r.aAkhir)))}`; } catch (e) {} }
+      return `
       <div class="list-item">
         <div class="list-main">
-          <div class="list-title">${esc(setoranTitle(r))}</div>
+          <div class="list-title">${esc(span)}</div>
           <div class="list-meta">${fmtDate(r.tanggal)}${r.catatan ? ' &middot; ' + esc(r.catatan) : ''}</div>
         </div>
         <div class="list-right">${r.nilai ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : '<span class="badge badge-ok">Mutqin</span>'}</div>
-      </div>`).join('') : renderEmpty('check', 'Belum ada ujian mutqin', 'Hasil ujian penguatan hafalan akan tampil di sini.');
+      </div>`;
+    }).join('') : renderEmpty('star', 'Belum ada ujian mutqin', 'Hasil ujian penguatan hafalan akan tampil di sini.');
+  } else if (sub === 'murojaah') {
+    content = setoranRows(listByDate(data.murojaah), 'repeat', 'Belum ada data murojaah', 'Riwayat pengulangan hafalan akan tampil di sini.', 'Murojaah');
   } else if (sub === 'kehadiran') {
     const rows = listByDate(data.kehadiran);
-    content = rows.length ? rows.map((r) => {
+    const countBy = (st) => rows.filter((r) => String(r.status || '').toLowerCase() === st).length;
+    const chips = [`Hadir ${countBy('hadir')}`, `Izin ${countBy('izin')}`, `Sakit ${countBy('sakit')}`, `Alfa ${countBy('alfa')}`, `Libur ${countBy('libur')}`]
+      .filter((c) => !c.endsWith(' 0')).join(' · ');
+    content = (rows.length ? `<div class="alert alert-ok" style="margin-bottom:8px">${icon('calendarCheck', 15)}<span><strong>${sum.pctHadir}% hadir</strong> — ${esc(chips)}</span></div>` : '') + (rows.length ? rows.map((r) => {
       const st = String(r.status || '-');
-      const cls = st.toLowerCase() === 'hadir' ? 'badge-ok' : (st.toLowerCase() === 'alfa' ? 'badge-bad' : 'badge-warn');
+      const low = st.toLowerCase();
+      const cls = low === 'hadir' ? 'badge-ok' : (low === 'alfa' ? 'badge-bad' : 'badge-warn');
       return `
         <div class="list-item">
           <div class="list-main">
             <div class="list-title">${fmtDate(r.tanggal)} &middot; Sesi ${esc(r.sesi || '-')}</div>
+            ${r.halaqahId ? `<div class="list-meta">${esc(r.halaqahId)}</div>` : ''}
           </div>
           <div class="list-right"><span class="badge ${cls}">${esc(st)}</span></div>
         </div>`;
-    }).join('') : renderEmpty('calendar', 'Belum ada data kehadiran', 'Rekap kehadiran halaqah akan tampil di sini.');
+    }).join('') : renderEmpty('calendarCheck', 'Belum ada data kehadiran', 'Rekap kehadiran halaqah akan tampil di sini.'));
+  } else if (sub === 'talim') {
+    const rows = listByDate(data.jurnalTalim);
+    content = rows.length ? rows.map((r) => `
+      <div class="list-item">
+        <div class="list-main">
+          <div class="list-title">${esc(r.mapel || r.judulKitab || r.mapelId || 'Kajian Talim')}</div>
+          <div class="list-meta">${fmtDate(r.tanggal)}${r.judulKitab ? ' &middot; Kitab: ' + esc(r.judulKitab) : ''}${r.bab ? ' &middot; Bab: ' + esc(r.bab) : ''}${r.halaman ? ' &middot; Hal: ' + esc(r.halaman) : ''}</div>
+          ${r.materi ? `<div class="list-meta">${esc(r.materi)}</div>` : ''}
+        </div>
+        <div class="list-right">${r.nilai ? `<span class="badge badge-ok">Nilai ${esc(r.nilai)}</span>` : '<span class="badge badge-info">Kajian</span>'}</div>
+      </div>`).join('') : renderEmpty('graduationCap', 'Belum ada jurnal talim', 'Materi kajian/talim kelas ananda akan tampil di sini.');
+  } else if (sub === 'raport') {
+    const rows = listByDate(data.raport);
+    const summary = `
+      <div class="grid-3" style="margin-bottom:12px">
+        <div class="stat-box stat-amber"><div class="stat-label">Rata-rata Nilai</div><div class="stat-value">${sum.avgNilai || '-'}</div><div class="stat-sub">Ziyadah · Tahsin · Mutqin</div></div>
+        <div class="stat-box stat-emerald"><div class="stat-label">Total Hafalan</div><div class="stat-value">${sum.pages} hal</div><div class="stat-sub">${esc(sum.juzText)}</div></div>
+        <div class="stat-box stat-sky"><div class="stat-label">Kehadiran</div><div class="stat-value">${sum.pctHadir}%</div><div class="stat-sub">${sum.hadirCount}/${sum.hadirTotal} sesi</div></div>
+      </div>`;
+    const raportCard = (r) => {
+      const judul = [r.tahunAjaran ? `Tahun Ajaran ${r.tahunAjaran}` : '', r.semester ? `Semester ${r.semester}` : ''].filter(Boolean).join(' · ') || 'Raport Santri';
+      const lines = [];
+      const skip = new Set(['id', 'santriId', 'tahunAjaran', 'semester', 'tanggal', '_created']);
+      for (const [k, v] of Object.entries(r)) {
+        if (skip.has(k) || v === null || v === undefined || v === '') continue;
+        if (k === 'nilaiKajian' && typeof v === 'object') {
+          for (const [mk, mv] of Object.entries(v)) {
+            const nama = (mv && typeof mv === 'object') ? (mv.mapel || mk) : mk;
+            const val = (mv && typeof mv === 'object') ? (mv.nilai ?? mv.capaian ?? '') : mv;
+            if (val !== '' && val !== undefined) lines.push([`${nama}`, `${val}`]);
+          }
+        } else if ((k === 'ujianTahsin' || k === 'ujianTahfidz' || k === 'ujian') && typeof v === 'object') {
+          const lbl = k === 'ujianTahsin' ? 'Ujian Tahsin' : (k === 'ujianTahfidz' ? 'Ujian Tahfidz' : 'Ujian');
+          if (v.nilai) lines.push([lbl, v.nilai]);
+          if (v.materi) lines.push([lbl + ' — materi', v.materi]);
+          if (v.catatan) lines.push([lbl + ' — catatan', v.catatan]);
+          if (v.kesalahan) lines.push([lbl + ' — kesalahan', v.kesalahan]);
+        } else if (typeof v !== 'object') {
+          lines.push([k.replace(/([a-z])([A-Z])/g, '$1 $2'), v]);
+        }
+      }
+      return `
+        <div class="raport-item">
+          <div class="list-title">${esc(judul)}</div>
+          ${lines.length ? lines.map(([k, v]) => `<div class="raport-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('') : '<div class="list-meta">Belum ada nilai tersimpan pada raport ini.</div>'}
+        </div>`;
+    };
+    content = summary + (rows.length ? rows.map(raportCard).join('') : renderEmpty('award', 'Belum ada raport tersimpan', 'Ringkasan nilai di atas dihitung otomatis dari seluruh setoran ananda.'));
   } else if (sub === 'catatan') {
     const rows = listByDate(data.catatan);
     content = rows.length ? rows.map((r) => `
@@ -623,7 +996,38 @@ function renderWaliTahfidz() {
           <div class="list-title">${esc(r.isi || '-')}</div>
           <div class="list-meta">${fmtDate(r.tanggal)}</div>
         </div>
-      </div>`).join('') : renderEmpty('fileText', 'Belum ada catatan ustadz', 'Catatan perkembangan dari pembimbing akan tampil di sini.');
+      </div>`).join('') : renderEmpty('messageSquare', 'Belum ada catatan ustadz', 'Catatan perkembangan dari pembimbing akan tampil di sini.');
+  } else if (sub === 'profil') {
+    const s = data.santri || {};
+    const field = (lbl, val) => val ? `<div class="profil-field"><span>${esc(lbl)}</span><strong>${esc(val)}</strong></div>` : '';
+    const jk = s.jk === 'L' ? 'Laki-laki' : (s.jk === 'P' ? 'Perempuan' : s.jk);
+    content = `
+      <div class="profil-grid">
+        ${field('Nama Santri', s.nama || ch.nama_santri)}
+        ${field('NIS', s.nis || ch.nis)}
+        ${field('Tingkat / Kelas', [s.tingkat, s.kelas].filter(Boolean).join(' · '))}
+        ${field('Jenis Kelamin', jk)}
+        ${field('Tanggal Lahir', s.tglLahir)}
+        ${field('Status', s.status)}
+        ${field('Level', s.level)}
+        ${field('Halaqah', s.halaqah)}
+        ${field('Alamat', s.alamat)}
+        ${field('No. HP Santri', s.noHp)}
+        ${field('Nama Wali', s.namaWali)}
+        ${field('WA Wali', s.noHpWali)}
+      </div>
+      ${(data.halaqah || []).map((h) => `
+        <div class="raport-item">
+          <div class="list-title">${icon('layers', 15)} Halaqah: ${esc(h.nama || '-')}</div>
+          <div class="list-meta">${esc([h.level, h.hari, h.jam, h.ruangan].filter(Boolean).join(' · '))}</div>
+          <div class="list-meta">Ustadz pengampu: ${esc(h.ustadz || h.ustadzNames?.join(', ') || '-')}</div>
+        </div>`).join('')}
+      ${(data.ustadz || []).map((u) => `
+        <div class="raport-item">
+          <div class="list-title">${icon('graduationCap', 15)} ${esc(u.nama || '-')}</div>
+          <div class="list-meta">${esc([u.halaqah ? `Halaqah ${u.halaqah}` : '', u.noHp ? `WA ${u.noHp}` : ''].filter(Boolean).join(' · ') || 'Ustadz pengampu')}</div>
+        </div>`).join('')}
+      ${!(data.santri) && !(data.halaqah || []).length && !(data.ustadz || []).length ? renderEmpty('user', 'Profil belum tersedia', '') : ''}`;
   }
 
   return `
@@ -637,8 +1041,8 @@ function renderWaliTahfidz() {
         </div>
         <div class="stat-box stat-sky">
           <div class="stat-label">Halaqah</div>
-          <div class="stat-value" style="font-size:14px">${esc(data.santri?.halaqah || '-')}</div>
-          <div class="stat-sub">${esc((data.ustadz || []).map((u) => u.nama).join(', ') || '-')}</div>
+          <div class="stat-value" style="font-size:14px">${esc(data.santri?.halaqah || sum.halaqahNames.join(', ') || '-')}</div>
+          <div class="stat-sub">${esc(sum.ustadzNames.join(', ') || '-')}</div>
         </div>
         <div class="stat-box stat-sage">
           <div class="stat-label">Kehadiran</div>
@@ -649,15 +1053,8 @@ function renderWaliTahfidz() {
     </div>
 
     <div class="subtabs">
-      ${[
-        ['hafalan', `Ziyadah (${sum.totalZiyadah})`],
-        ['tahsin', `Tahsin (${sum.totalTahsin})`],
-        ['murojaah', `Murojaah (${sum.totalMurojaah})`],
-        ['mutqin', `Mutqin (${sum.totalMutqin})`],
-        ['kehadiran', `Kehadiran (${sum.hadirTotal})`],
-        ['catatan', `Catatan (${(data.catatan || []).length})`],
-      ].map(([k, lbl]) => `
-        <button class="subtab ${sub === k ? 'active' : ''}" onclick="setTahfidzSub('${k}')">${lbl}</button>
+      ${SUBS.map(([k, lbl, ico]) => `
+        <button class="subtab ${sub === k ? 'active' : ''}" onclick="setTahfidzSub('${k}')">${icon(ico, 14)}<span>${esc(lbl)}</span></button>
       `).join('')}
     </div>
 
@@ -713,7 +1110,7 @@ function renderWaliKeuangan() {
     const rows = data.list || [];
     bodyHtml = `
       <div class="subtabs">
-        ${[['uang-saku', 'coins', 'Uang Saku'], ['tabungan', 'building', 'Tabungan'], ['tagihan-lain', 'fileText', 'Tagihan Lain']].map(([k, ic, lbl]) => `
+        ${[['uang-saku', 'coins', 'Uang Saku'], ['tabungan', 'landmark', 'Tabungan'], ['tagihan-lain', 'receipt', 'Tagihan Lain']].map(([k, ic, lbl]) => `
           <button class="subtab ${state.keuAkun === k ? 'active' : ''}" onclick="setKeuAkun('${k}')">${icon(ic, 14)}<span>${lbl}</span></button>
         `).join('')}
       </div>
@@ -761,42 +1158,58 @@ function renderWaliKeuangan() {
           </div>`).join('') : renderEmpty('check', 'Belum ada riwayat pembayaran', 'Pembayaran yang telah diverifikasi bendahara akan tampil di sini.')}
       </div>`;
   } else if (sub === 'kepulangan') {
-    const rows = data.rows || [];
+    const rows = data.tagihan || data.rows || [];
+    const sKep = data.santri || {};
+    const belum = rows.filter((r) => Number(r.sisa || 0) > 0);
+    const kes = data.kesanggupan && typeof data.kesanggupan === 'object' ? data.kesanggupan : null;
     bodyHtml = `
-      <div class="card">
-        <div class="row-between" style="margin-bottom:10px">
-          <div>
-            <div class="card-title">${icon('ticket', 17)}<span>Status Kartu Kepulangan</span></div>
-            <div class="muted" style="font-size:12px;margin-top:2px">Batas kepulangan: ${esc(data.tanggal_kepulangan || 'Belum diatur')}</div>
+      <div class="card card-kepulangan">
+        <div class="kep-id">
+          <span class="avatar-mono avatar-hero" aria-hidden="true">${esc(initials(sKep.nama || ch.nama_santri))}</span>
+          <div style="min-width:0">
+            <div class="card-title">${esc(sKep.nama || ch.nama_santri)}</div>
+            <div class="muted" style="font-size:12px">NIS ${esc(sKep.nis || ch.nis || '-')} &middot; ${esc([sKep.kelas, sKep.asrama && sKep.asrama !== '-' ? 'Asrama ' + sKep.asrama : ''].filter(Boolean).join(' · ') || '-')}</div>
+            <div class="muted" style="font-size:12px">${esc(data.profil?.nama_pesantren || '')}${data.profil?.tahun_ajaran ? ` &middot; TA ${esc(data.profil.tahun_ajaran)}` : ''} &middot; <span class="num">Batas kepulangan: ${esc(data.tanggal_kepulangan || 'Belum diatur')}</span></div>
           </div>
-          <span class="badge ${data.boleh_unduh ? 'badge-ok' : (data.terkunci ? 'badge-bad' : 'badge-warn')}">
-            ${data.lunas ? 'LUNAS' : (data.boleh_unduh ? 'SIAP' : (data.terkunci ? 'TERKUNCI' : 'BELUM LENGKAP'))}
+          <span class="badge ${data.boleh_unduh ? 'badge-ok' : (data.terkunci ? 'badge-bad' : 'badge-warn')} kep-badge">
+            ${icon(data.lunas ? 'shieldCheck' : 'ticket', 13)}<span>${data.lunas ? 'LUNAS' : (data.boleh_unduh ? 'SIAP' : (data.terkunci ? 'TERKUNCI' : 'BELUM LENGKAP'))}</span>
           </span>
         </div>
         <div class="alert ${data.boleh_unduh ? 'alert-ok' : 'alert-warn'}" style="margin-bottom:12px">
-          ${icon(data.boleh_unduh ? 'check' : 'alert', 16)}<span>${esc(data.alasan)}</span>
+          ${icon(data.boleh_unduh ? 'check' : 'alert', 16)}<span>${esc(data.alasan || '')}</span>
         </div>
-        ${rows.filter((r) => r.sisa > 0).map((r) => `
+        <div class="grid-3" style="margin-bottom:6px">
+          <div class="stat-box stat-indigo"><div class="stat-label">Total Kewajiban</div><div class="stat-value">${rp(data.nominal_total || 0)}</div><div class="stat-sub">${data.jumlah_tagihan ?? rows.length} tagihan</div></div>
+          <div class="stat-box stat-emerald"><div class="stat-label">Sudah Dibayar</div><div class="stat-value">${rp(data.dibayar_total || 0)}</div></div>
+          <div class="stat-box ${(data.sisa_total || 0) > 0 ? 'stat-rose' : 'stat-emerald'}"><div class="stat-label">Sisa Pelunasan</div><div class="stat-value">${rp(data.sisa_total || 0)}</div><div class="stat-sub">${data.jumlah_belum ?? belum.length} tagihan belum lunas</div></div>
+        </div>
+        <div style="margin:12px 0 2px">
+          ${data.boleh_unduh
+            ? `<button type="button" class="btn" style="width:100%" onclick="openKartuModal()">${icon('download', 16)}<span>Lihat &amp; Unduh Kartu Kepulangan</span></button>`
+            : `<button type="button" class="btn btn-outline" style="width:100%" disabled>${icon('lock', 15)}<span>Kartu dapat diunduh setelah rencana lengkap / lunas</span></button>`}
+        </div>
+        ${kes ? `<div class="alert alert-ok" style="margin:10px 0">${icon('fileText', 15)}<span>Surat kesanggupan terisi${kes.tanggal ? ` — batas <strong>${esc(kes.tanggal)}</strong>` : ''}${kes.nominal ? ` senilai <strong class="num">${rp(kes.nominal)}</strong>` : ''}${kes.catatan ? ` &middot; ${esc(kes.catatan)}` : ''}</span></div>` : ''}
+        ${belum.map((r) => `
           <div class="list-item">
             <div class="list-main">
-              <div class="list-title">${esc(r.label)}</div>
-              <div class="list-meta">Sisa: <strong class="num">${rp(r.sisa)}</strong>
-                ${r.rencana ? ` &middot; Rencana bayar: <strong>${esc(r.rencana)}</strong>` : ''}
-                ${(r.angsur && r.angsur.length) ? ` &middot; Angsuran: ${r.angsur.length}x` : ''}
-              </div>
+              <div class="list-title">${esc(r.label)} <span class="muted" style="font-weight:400;font-size:12px">(${esc(fmtPeriode(r.periode))})</span></div>
+              <div class="list-meta">Nominal ${rp(r.nominal)} &middot; Dibayar ${rp(r.dibayar)} &middot; Sisa: <strong class="num">${rp(r.tampil_sisa ?? r.sisa)}</strong></div>
+              ${r.rencana ? `<div class="list-meta">${icon('calendar', 12)} Rencana bayar: <strong>${esc(r.rencana)}</strong></div>` : ''}
+              ${(r.per_angsur && r.per_angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.per_angsur.map((a) => `${esc(fmtDate(a.tanggal))}${Number(a.nominal || 0) > 0 ? ` (${rp(a.nominal)})` : ''}${a.lewat ? ' · lewat' : ''}`).join(' · ')}</div>` : ((r.angsur && r.angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.angsur.map((t) => esc(fmtDate(t))).join(' · ')}</div>` : '')}
             </div>
             <div class="list-right">
-              ${r.id && !data.terkunci ? `<button class="btn btn-sm btn-outline" onclick="openRencanaModal('${esc(r.id)}')">${icon('calendar', 14)}<span>Rencana</span></button>` : ''}
+              ${r.id && !data.terkunci ? `<button class="btn btn-sm btn-outline" onclick="openRencanaModal('${esc(r.id)}')">${icon('calendarCheck', 14)}<span>Rencana</span></button>` : ''}
             </div>
-          </div>`).join('') || renderEmpty('check', 'Semua tagihan lunas', 'Tidak ada sisa kewajiban untuk periode kepulangan ini.')}
+          </div>`).join('') || renderEmpty('shieldCheck', 'Semua tagihan lunas', 'Tidak ada sisa kewajiban untuk periode kepulangan ini.')}
+        ${rows.length && !belum.length ? `<div class="muted" style="font-size:12px;text-align:center;margin-top:6px">Seluruh ${rows.length} tagihan tercatat lunas.</div>` : ''}
       </div>`;
   }
 
   return `
     <div class="row-between" style="margin-bottom:10px">
       <div class="subtabs" style="margin-bottom:0;flex:1">
-        ${[['tagihan', 'Tagihan'], ['mutasi', 'Mutasi Kas'], ['riwayat', 'Riwayat Bayar'], ['kepulangan', 'Kepulangan']].map(([k, lbl]) => `
-          <button class="subtab ${sub === k ? 'active' : ''}" onclick="setKeuSub('${k}')">${lbl}</button>
+        ${[['tagihan', 'Tagihan', 'receipt'], ['mutasi', 'Mutasi Kas', 'wallet'], ['riwayat', 'Riwayat Bayar', 'history'], ['kepulangan', 'Kartu Kepulangan', 'ticket']].map(([k, lbl, ico]) => `
+          <button class="subtab ${sub === k ? 'active' : ''}" onclick="setKeuSub('${k}')">${icon(ico, 14)}<span>${lbl}</span></button>
         `).join('')}
       </div>
       ${yearSelect}
@@ -1008,7 +1421,7 @@ function render() {
   if (isAdmin) {
     main = renderAdmin();
   } else {
-    main = renderChildBar();
+    if (state.tab !== 'beranda') main = renderChildBar();
     if (state.tab === 'beranda') main += renderWaliBeranda();
     else if (state.tab === 'tahfidz') main += renderWaliTahfidz();
     else if (state.tab === 'keuangan') main += renderWaliKeuangan();
@@ -1106,6 +1519,30 @@ window.switchWaliTab = (tab) => {
 };
 
 window.setTahfidzSub = (sub) => { state.tahfidzSub = sub; render(); };
+
+window.goTahfidzSub = (sub) => {
+  state.tahfidzSub = sub;
+  if (state.user?.role === 'admin' && state.previewChild) { render(); return; }
+  state.tab = 'tahfidz';
+  render();
+  if (!state.tahfidzData) loadTahfidz();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.goKeuanganSub = (sub, akun = '') => {
+  state.keuSub = sub;
+  if (akun) state.keuAkun = akun;
+  const inPreview = state.user?.role === 'admin' && state.previewChild;
+  if (!inPreview) state.tab = 'keuangan';
+  render();
+  loadKeuangan(sub);
+  if (!inPreview) window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.toggleSaldo = () => {
+  state.saldoVisible = !state.saldoVisible;
+  render();
+};
 window.setKeuSub = (sub) => { state.keuSub = sub; render(); loadKeuangan(sub); };
 window.setKeuAkun = (akun) => { state.keuAkun = akun; render(); loadKeuangan('mutasi'); };
 window.changeKeuYear = (yr) => { state.keuTahun = yr; state.keuData = {}; loadKeuangan(); };
@@ -1315,7 +1752,7 @@ window.openWaliModal = (id = '') => {
 
 window.openRencanaModal = (tagihanId) => {
   const kep = state.keuData['kepulangan'];
-  const row = (kep?.rows || []).find((r) => String(r.id) === String(tagihanId));
+  const row = ((kep?.tagihan || kep?.rows) || []).find((r) => String(r.id) === String(tagihanId));
   const label = row?.label || tagihanId;
   const currentTanggal = row?.rencana || '';
   const ch = activeChild();

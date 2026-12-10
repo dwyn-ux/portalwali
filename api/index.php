@@ -7,6 +7,29 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/upstream.php';
 
+/* URL gambar profil Keuangan (logo/ttd/cap) dikirim relatif terhadap origin
+   server Keuangan — jadikan absolut supaya tampil dari origin Portal Wali. */
+function absolutizeProfilImages($data) {
+    if (!is_array($data)) return $data;
+    $profil = $data['keuangan']['profil'] ?? ($data['kepulangan']['profil'] ?? ($data['profil'] ?? null));
+    if (!is_array($profil)) return $data;
+    $p = parse_url(KEUANGAN_API_URL);
+    if (empty($p['scheme']) || empty($p['host'])) return $data;
+    $origin = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
+    $abs = function ($v) use ($origin) {
+        $v = trim((string)$v);
+        if ($v === '' || preg_match('#^(https?:)?//#i', $v) || $v[0] === '/' || $v[0] === 'data:') return $v;
+        return $origin . '/' . $v;
+    };
+    foreach (['logo', 'ttd_mudir', 'ttd_bendahara', 'cap'] as $k) {
+        if (isset($profil[$k])) $profil[$k] = $abs($profil[$k]);
+    }
+    if (isset($data['keuangan']['profil'])) $data['keuangan']['profil'] = $profil;
+    elseif (isset($data['kepulangan']['profil'])) $data['kepulangan']['profil'] = $profil;
+    else $data['profil'] = $profil;
+    return $data;
+}
+
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
@@ -126,10 +149,10 @@ try {
             }
             $res = fetchKeuanganWali($child, $sub, $query);
             if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data keuangan.', $res['status'] ?: 502);
-            send([
+            send(absolutizeProfilImages([
                 'child' => $child,
                 'keuangan' => $res['data'],
-            ]);
+            ]));
             break;
 
         case 'keuangan_kepulangan':
@@ -140,10 +163,10 @@ try {
             $tahun = trim((string)($_GET['tahun'] ?? ''));
             $res = fetchKeuanganWali($child, 'kepulangan', $tahun !== '' ? ['tahun' => $tahun] : [], $b);
             if (!$res['ok']) err($res['error'] ?? 'Gagal menyimpan data kepulangan.', $res['status'] ?: 400);
-            send([
+            send(absolutizeProfilImages([
                 'child' => $child,
                 'kepulangan' => $res['data'],
-            ]);
+            ]));
             break;
 
         /* ---------------- ADMIN: SYNC & WALI MANAGEMENT ---------------- */
