@@ -1579,11 +1579,15 @@ tr:last-child td {
 
 #kkPrintRoot { display: none; }
 
+.kk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.kk-actions .btn { flex: 1 1 auto; }
+
 @media print {
   body > *:not(#kkPrintRoot) { display: none !important; }
   #kkPrintRoot { display: block !important; }
   #kkPrintRoot .kk-kartu { min-width: 0; width: 100%; box-shadow: none; }
-  @page { margin: 12mm; }
+  #kkPrintRoot.kk-landscape .kk-kartu { font-size: 13.5px; }
+  @page { margin: 10mm; }
 }
 
 /* Bottom nav: aksen lebih m-banking */

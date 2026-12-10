@@ -512,17 +512,20 @@ window.openKartuModal = () => {
     title: 'Kartu Kepulangan',
     bodyHtml: `
       <div class="kk-wrap">${kartuKepulanganHTML(d)}</div>
-      <div class="row-between" style="margin-top:14px">
+      <div class="kk-actions">
         <button type="button" class="btn btn-outline" id="kk-cancel">${icon('x', 15)}<span>Tutup</span></button>
-        <button type="button" class="btn" id="kk-print">${icon('download', 16)}<span>Cetak / Simpan PDF</span></button>
+        <button type="button" class="btn" id="kk-unduh">${icon('download', 16)}<span>Unduh PDF (Potret)</span></button>
+        <button type="button" class="btn btn-outline" id="kk-cetak">${icon('fileText', 15)}<span>Cetak (Landscape)</span></button>
       </div>
-      <p class="muted" style="font-size:12px;margin-top:9px">Di dialog cetak, pilih printer atau <strong>Simpan sebagai PDF</strong> untuk mengunduh kartu.</p>`,
+      <p class="muted" style="font-size:12px;margin-top:9px"><strong>Unduh PDF</strong> menghasilkan file <strong>potret</strong> untuk disimpan/dibagikan; <strong>Cetak</strong> menghasilkan halaman <strong>landscape</strong> untuk dicetak di kertas. Keduanya lewat dialog cetak browser — untuk unduh, pilih <em>Simpan sebagai PDF</em>.</p>`,
   });
   modal.querySelector('#kk-cancel').onclick = close;
-  modal.querySelector('#kk-print').onclick = () => printKartu();
+  modal.querySelector('#kk-unduh').onclick = () => printKartu('portrait');
+  modal.querySelector('#kk-cetak').onclick = () => printKartu('landscape');
 };
 
-function printKartu() {
+/* Cetak kartu saja: unduh = A4 potret, cetak = A4 landscape (via @page dinamis). */
+function printKartu(orientation = 'portrait') {
   const src = document.getElementById('kkKartuPreview');
   if (!src) return;
   let root = document.getElementById('kkPrintRoot');
@@ -534,6 +537,18 @@ function printKartu() {
   root.innerHTML = '';
   root.appendChild(src.cloneNode(true));
   root.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  root.classList.toggle('kk-landscape', orientation === 'landscape');
+
+  let pageStyle = document.getElementById('kkPageStyle');
+  if (!pageStyle) {
+    pageStyle = document.createElement('style');
+    pageStyle.id = 'kkPageStyle';
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = `@page { size: A4 ${orientation}; margin: 10mm; }`;
+  const cleanup = () => { pageStyle.textContent = ''; root.classList.remove('kk-landscape'); };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 60000);
   window.print();
 }
 
