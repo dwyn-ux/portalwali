@@ -1989,6 +1989,13 @@ window.resetLogo = async () => {
 window.switchWaliTab = (tab) => {
   if (state.user?.role === 'admin' && state.previewChild) return;
   state.tab = tab;
+  // Menu Tahfidz/Keuangan di navigasi bawah adalah tombol ke daftar submenu:
+  // selalu mendarat di grid submenu (bukan isi submenu yang terakhir dibuka).
+  // Tile di grid itulah yang membuka isi submenu; pintasan langsung dari
+  // Beranda (goTahfidzSub/goKeuanganSub) tidak lewat sini, jadi tetap
+  // bisa langsung masuk ke isi submenu yang dimaksud.
+  if (tab === 'tahfidz') state.tahfidzOpen = false;
+  if (tab === 'keuangan') state.keuOpen = false;
   render();
   if (tab === 'beranda' && !state.overviewData) loadOverview();
   if (tab === 'tahfidz' && !state.tahfidzData) loadTahfidz();
