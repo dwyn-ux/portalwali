@@ -72,6 +72,7 @@ const ICON_PATHS = {
   landmark: '<line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/>',
   shieldCheck: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
 };
@@ -1232,7 +1233,12 @@ function renderWaliKeuangan() {
               ${(r.per_angsur && r.per_angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.per_angsur.map((a) => `${esc(fmtDate(a.tanggal))}${Number(a.nominal || 0) > 0 ? ` (${rp(a.nominal)})` : ''}${a.lewat ? ' · lewat' : ''}`).join(' · ')}</div>` : ((r.angsur && r.angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.angsur.map((t) => esc(fmtDate(t))).join(' · ')}</div>` : '')}
             </div>
             <div class="list-right">
-              ${r.id && !data.terkunci ? `<button class="btn btn-sm btn-outline" onclick="openRencanaModal('${esc(r.id)}')">${icon('calendarCheck', 14)}<span>Rencana</span></button>` : ''}
+              ${r.id && !data.terkunci ? `
+                <div class="kep-actions">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="openRencanaModal('${esc(r.id)}')">${icon('calendarCheck', 14)}<span>Rencana</span></button>
+                  ${r.angsur_able ? `<button type="button" class="btn btn-sm btn-outline" onclick="openAngsurModal('${esc(r.id)}')">${icon('history', 14)}<span>Angsur</span></button>` : ''}
+                  ${(r.rencana || (r.angsur && r.angsur.length)) ? `<button type="button" class="btn btn-sm btn-outline kep-hapus" onclick="hapusPlanKepulangan('${esc(r.id)}')">${icon('trash', 13)}<span>Hapus</span></button>` : ''}
+                </div>` : ''}
             </div>
           </div>`).join('') || renderEmpty('shieldCheck', 'Semua tagihan lunas', 'Tidak ada sisa kewajiban untuk periode kepulangan ini.')}
         ${rows.length && !belum.length ? `<div class="muted" style="font-size:12px;text-align:center;margin-top:6px">Seluruh ${rows.length} tagihan tercatat lunas.</div>` : ''}
@@ -1916,6 +1922,153 @@ window.openRencanaModal = (tagihanId) => {
       toast(err.message, 'bad');
     }
   };
+};
+
+/* ---- Angsuran Kartu Kepulangan (tanggal + nominal, total wajib = sisa) ---- */
+function ymdLocal(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function addMonthsYmd(ymd, months) {
+  const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return ymd;
+  const base = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  base.setMonth(base.getMonth() + months);
+  return ymdLocal(base);
+}
+
+window.openAngsurModal = (tagihanId) => {
+  const kep = state.keuData['kepulangan'];
+  const row = ((kep?.tagihan || kep?.rows) || []).find((r) => String(r.id) === String(tagihanId));
+  const ch = activeChild();
+  if (!row || !ch) return;
+  const sisa = Number(row.sisa || 0);
+  const entriAwal = (row.per_angsur && row.per_angsur.length)
+    ? row.per_angsur.map((a) => ({ tanggal: a.tanggal || '', nominal: Number(a.nominal || 0) }))
+    : (row.angsur || []).map((t) => ({ tanggal: t, nominal: 0 }));
+
+  const { modal, close } = openDialog({
+    title: 'Angsur Tagihan',
+    bodyHtml: `
+      <form id="ang-form">
+        <p class="muted" style="font-size:13px;margin:0 0 4px">Tagihan: <strong>${esc(row.label)}</strong> (${esc(fmtPeriode(row.periode))})</p>
+        <p class="muted" style="font-size:13px;margin:0 0 12px">Sisa yang harus diangsur penuh: <strong class="num" style="color:var(--danger)">${rp(sisa)}</strong>${kep.tanggal_kepulangan ? ` &middot; Tanggal angsuran harus setelah <strong>${esc(tglPanjang(kep.tanggal_kepulangan))}</strong>` : ''}</p>
+        <div class="row-between" style="margin-bottom:10px">
+          <label style="font-size:13px;font-weight:600">Jumlah cicilan
+            <input class="input" id="ang-jml" type="number" min="1" max="36" value="${entriAwal.length || 3}" style="width:76px;display:inline-block;margin-left:8px;min-height:36px;padding:5px 9px" />
+          </label>
+          <button type="button" class="btn btn-sm btn-outline" id="ang-buat">${icon('calendar', 14)}<span>Buat Tanggal</span></button>
+        </div>
+        <div id="ang-list"></div>
+        <div id="ang-total" class="muted" style="font-size:13px;margin:8px 0 14px"></div>
+        <div class="row-between">
+          <button type="button" class="btn btn-outline" id="ang-cancel">${icon('x', 15)}<span>Batal</span></button>
+          <button type="submit" class="btn">${icon('check', 16)}<span>Simpan Angsuran</span></button>
+        </div>
+      </form>`,
+  });
+
+  const listEl = modal.querySelector('#ang-list');
+  const totalEl = modal.querySelector('#ang-total');
+  const baris = () => [...listEl.querySelectorAll('.ang-baris')].map((el) => ({
+    tanggal: el.querySelector('[data-atgl]').value || '',
+    nominal: Number(el.querySelector('[data-anom]').value || 0),
+  }));
+  const updTotal = () => {
+    const b = baris();
+    if (!b.length) { totalEl.textContent = ''; return; }
+    const total = b.reduce((a, x) => a + (x.nominal > 0 ? x.nominal : 0), 0);
+    const pas = Math.abs(total - sisa) <= 0.5;
+    totalEl.innerHTML = `Total <strong class="num">${rp(total)}</strong> / sisa <strong class="num">${rp(sisa)}</strong> ${pas ? '<span style="color:var(--success);font-weight:700">✔ Pas</span>' : '<span class="neg">— nominal harus pas dengan sisa</span>'}`;
+  };
+  const buatBaris = (tanggal, nominal) => {
+    const div = document.createElement('div');
+    div.className = 'ang-baris';
+    div.innerHTML = `
+      <input type="date" class="input" data-atgl value="${escAttr(tanggal || '')}" />
+      <input type="number" class="input" data-anom min="1" step="any" value="${nominal > 0 ? Math.round(nominal) : ''}" placeholder="Nominal" />
+      <button type="button" class="btn btn-sm btn-outline btn-icon" data-adel aria-label="Hapus baris">${icon('x', 14)}</button>`;
+    div.querySelector('[data-adel]').onclick = () => { div.remove(); updTotal(); };
+    div.querySelectorAll('input').forEach((inp) => { inp.oninput = updTotal; });
+    return div;
+  };
+  const mulaiDari = () => {
+    const existing = entriAwal.find((e) => e.tanggal);
+    if (existing) return existing.tanggal;
+    if (kep.tanggal_kepulangan) return addMonthsYmd(kep.tanggal_kepulangan, 1);
+    return addMonthsYmd(ymdLocal(new Date()), 1);
+  };
+  const isiAwal = () => {
+    listEl.innerHTML = '';
+    if (!entriAwal.length) { updTotal(); return; }
+    const n = entriAwal.length;
+    const per = Math.floor(sisa / n);
+    entriAwal.forEach((e, i) => {
+      const nm = e.nominal > 0 ? e.nominal : (i === n - 1 ? Math.round(sisa - per * (n - 1)) : per);
+      listEl.appendChild(buatBaris(e.tanggal, nm));
+    });
+    updTotal();
+  };
+  modal.querySelector('#ang-buat').onclick = () => {
+    const n = Math.min(36, Math.max(1, Number(modal.querySelector('#ang-jml').value) || 3));
+    const per = Math.floor(sisa / n);
+    const t0 = mulaiDari();
+    listEl.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      listEl.appendChild(buatBaris(addMonthsYmd(t0, i), i === n - 1 ? Math.round(sisa - per * (n - 1)) : per));
+    }
+    updTotal();
+  };
+  modal.querySelector('#ang-cancel').onclick = close;
+  isiAwal();
+
+  modal.querySelector('#ang-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const b = baris().filter((x) => x.tanggal);
+    if (!b.length) return toast('Isi tanggal angsuran dulu — klik "Buat Tanggal"', 'bad');
+    if (b.some((x) => !(x.nominal > 0))) return toast('Nominal tiap angsuran wajib diisi', 'bad');
+    if (new Set(b.map((x) => x.tanggal)).size !== b.length) return toast('Tanggal angsuran tidak boleh kembar', 'bad');
+    if (kep.tanggal_kepulangan && b.some((x) => x.tanggal <= kep.tanggal_kepulangan)) {
+      return toast(`Tanggal angsuran harus setelah tanggal kepulangan (${tglPanjang(kep.tanggal_kepulangan)})`, 'bad');
+    }
+    const total = b.reduce((a, x) => a + x.nominal, 0);
+    if (Math.abs(total - sisa) > 0.5) return toast(`Total nominal (${rp(total)}) harus sama dengan sisa tagihan (${rp(sisa)})`, 'bad');
+    const btn = modal.querySelector('#ang-form button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const res = await apiFetch('keuangan_kepulangan', {
+        params: { child_id: ch.id, tahun: state.keuTahun },
+        body: { act: 'angsur', tagihan_id: tagihanId, angsur: b },
+      });
+      state.keuData['kepulangan'] = res.kepulangan;
+      close();
+      toast('Angsuran tersimpan.', 'ok');
+      render();
+    } catch (err) {
+      toast(err.message, 'bad');
+      btn.disabled = false;
+    }
+  };
+};
+
+window.hapusPlanKepulangan = async (tagihanId) => {
+  const kep = state.keuData['kepulangan'];
+  const row = ((kep?.tagihan || kep?.rows) || []).find((r) => String(r.id) === String(tagihanId));
+  const ch = activeChild();
+  if (!row || !ch) return;
+  const act = row.rencana ? 'hapus-rencana' : 'hapus-angsur';
+  if (!confirm(`Hapus ${row.rencana ? 'rencana bayar' : 'angsuran'} untuk tagihan "${row.label}"?`)) return;
+  try {
+    const res = await apiFetch('keuangan_kepulangan', {
+      params: { child_id: ch.id, tahun: state.keuTahun },
+      body: { act, tagihan_id: tagihanId },
+    });
+    state.keuData['kepulangan'] = res.kepulangan;
+    toast('Rencana/angsuran dihapus.', 'ok');
+    render();
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
 };
 
 window.installPwa = async () => {
