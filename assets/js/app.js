@@ -1218,6 +1218,10 @@ function renderWaliKeuangan() {
   `;
 }
 
+function escAttr(s) {
+  return esc(s).replace(/"/g, '&quot;');
+}
+
 function renderWaliAkun() {
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const installSection = state.deferredPrompt
@@ -1233,6 +1237,23 @@ function renderWaliAkun() {
     </div>
 
     ${installSection}
+
+    <div class="card card-akun">
+      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('user', 16)}</span><span>Edit Profil Wali</span></h2></div>
+      <form id="profile-form">
+        <div class="field">
+          <label for="pf-nama">Nama Bapak / Ibu Wali</label>
+          <input class="input" id="pf-nama" value="${escAttr(state.user.nama || '')}" maxlength="80" required autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="pf-wa">Nomor HP / WhatsApp (username login)</label>
+          <input class="input" id="pf-wa" value="${escAttr(state.user.no_wa || state.user.username || '')}" inputmode="tel" placeholder="Contoh: 081234567890" autocomplete="tel" />
+        </div>
+        ${passwordField('pf-pass', 'Kata Sandi Saat Ini (wajib bila mengganti nomor HP)', 'autocomplete="current-password"')}
+        <p class="muted" style="font-size:12px;margin:0 0 12px">Nama &amp; nomor ini berlaku untuk <strong>semua anak</strong> yang terhubung ke akun Anda — cukup edit sekali. Data anak (nama, NIS, kelas) tidak berubah. <strong>Catatan:</strong> notifikasi WA otomatis dari server Tahfidz/Keuangan masih mengikuti nomor yang tercatat di sana sampai admin menyamakannya; nomor di sini adalah untuk login Portal.</p>
+        <button class="btn" type="submit">${icon('check', 16)}<span>Simpan Profil</span></button>
+      </form>
+    </div>
 
     <div class="card">
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Tampilan Lama / Tidak Berubah?</span></h2></div>
@@ -1475,6 +1496,30 @@ function bindLoginEvents() {
 }
 
 function bindAppEvents() {
+  const profileForm = document.getElementById('profile-form');
+  if (profileForm) {
+    profileForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = profileForm.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('profile', {
+          body: {
+            nama: document.getElementById('pf-nama').value.trim(),
+            no_wa: document.getElementById('pf-wa').value.trim(),
+            password: document.getElementById('pf-pass').value,
+          },
+        });
+        if (res.user) state.user = { ...state.user, ...res.user };
+        toast('Profil berhasil diperbarui.', 'ok');
+        render();
+      } catch (err) {
+        toast(err.message, 'bad');
+        btn.disabled = false;
+      }
+    };
+  }
+
   const pwdForm = document.getElementById('pwd-form');
   if (pwdForm) {
     pwdForm.onsubmit = async (e) => {

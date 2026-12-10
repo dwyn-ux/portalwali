@@ -102,6 +102,61 @@ try {
             send(['ok' => true]);
             break;
 
+        /* Edit profil wali sendiri: nama bebas; ganti No. WA (= username login)
+           wajib password saat ini + nomor belum dipakai akun lain. Field anak
+           (nama santri/NIS/kelas/tautan upstream) TIDAK bisa diubah dari sini. */
+        case 'profile':
+            if ($method !== 'POST') err('Method not allowed', 405);
+            $u = requireAuth();
+            if ($u['role'] !== 'wali') err('Menu profil hanya untuk akun wali.', 403);
+            $b = body();
+            $nama = trim(strip_tags((string)($b['nama'] ?? $u['nama'])));
+            if (strlen($nama) < 2 || strlen($nama) > 80) err('Nama wajib diisi (2–80 karakter).', 400);
+
+            $rawWa = preg_replace('/\D+/', '', (string)($b['no_wa'] ?? ''));
+            $newWa = '';
+            if ($rawWa !== '') {
+                if (strpos($rawWa, '0') === 0) $rawWa = '62' . substr($rawWa, 1);
+                elseif (strpos($rawWa, '8') === 0) $rawWa = '62' . $rawWa;
+                if (!preg_match('/^62\d{8,13}$/', $rawWa)) err('Nomor WA tidak valid. Gunakan format 08xx atau 628xx (8–13 digit setelah 62).', 400);
+                $newWa = $rawWa;
+            }
+            $oldWa = normalizePhone((string)($u['no_wa'] ?? ''));
+            $phoneChanged = $newWa !== '' && $newWa !== $oldWa;
+
+            if ($phoneChanged) {
+                if (!password_verify((string)($b['password'] ?? ''), $u['password_hash'])) {
+                    err('Kata sandi saat ini wajib diisi benar untuk mengganti nomor HP.', 400);
+                }
+                $st = db()->prepare("SELECT id FROM users WHERE id <> ? AND (username = ? OR no_wa = ?) LIMIT 1");
+                $st->execute([$u['id'], $newWa, $newWa]);
+                if ($st->fetch()) err('Nomor tersebut sudah dipakai akun lain. Hubungi admin bila ini nomor Anda yang lama.', 409);
+            }
+
+            $usernameBaru = $u['username'];
+            if ($phoneChanged) {
+                $unameDigits = preg_replace('/\D+/', '', (string)$u['username']);
+                // Username akun wali pada dasarnya nomor HP — ikut diganti bila memang berbasis nomor.
+                if ($unameDigits !== '' && (strpos($unameDigits, '62') === 0 || strpos($unameDigits, '0') === 0 || strpos($unameDigits, '8') === 0)) {
+                    $usernameBaru = $newWa;
+                }
+            }
+
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE users SET nama = ?, username = ?, no_wa = ?, updated_at = ? WHERE id = ? AND role = \'wali\'')
+                    ->execute([$nama, $usernameBaru, $phoneChanged ? $newWa : $u['no_wa'], date('c'), $u['id']]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+            $st = $pdo->prepare('SELECT * FROM users WHERE id = ?');
+            $st->execute([$u['id']]);
+            send(['ok' => true, 'user' => publicUser($st->fetch())]);
+            break;
+
         /* ---------------- WALI: CHILDREN & UNIFIED DATA ---------------- */
         case 'children':
             $u = requireAuth();
@@ -298,6 +353,40 @@ try {
                     if ($noWa === '') {
                         $skippedNoPhone++;
                         continue;
+                    }
+
+                    /* PRIORITAS TAUTAN ANAK: bila santri ini sudah terhubung ke
+                       seorang wali (berdasarkan ID upstream), tautan itu TIDAK
+                       PERNAH dipindah oleh sinkronisasi — nomor/nama wali di
+                       Portal yang sudah diedit wali sendiri selalu menang atas
+                       nomor lama di upstream. Hanya field anak yang diperbarui. */
+                    $linkedChild = null;
+                    if ($tSid !== '') {
+                        $stL = $pdo->prepare('SELECT * FROM wali_children WHERE tahfidz_santri_id = ? LIMIT 1');
+                        $stL->execute([$tSid]);
+                        $linkedChild = $stL->fetch();
+                    }
+                    if (!$linkedChild && $kSid !== '') {
+                        $stL = $pdo->prepare('SELECT * FROM wali_children WHERE keuangan_santri_id = ? LIMIT 1');
+                        $stL->execute([$kSid]);
+                        $linkedChild = $stL->fetch();
+                    }
+                    if ($linkedChild) {
+                        $stU = $pdo->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
+                        $stU->execute([$linkedChild['wali_id']]);
+                        if ($stU->fetch()) {
+                            $pdo->prepare('UPDATE wali_children SET nis = ?, nama_santri = ?, kelas = ?, tahfidz_santri_id = ?, keuangan_santri_id = ?, updated_at = ? WHERE id = ?')
+                                ->execute([
+                                    $nis !== '' ? $nis : $linkedChild['nis'],
+                                    $namaSantri,
+                                    $kelas,
+                                    $tSid !== '' ? $tSid : $linkedChild['tahfidz_santri_id'],
+                                    $kSid !== '' ? $kSid : $linkedChild['keuangan_santri_id'],
+                                    $now,
+                                    $linkedChild['id'],
+                                ]);
+                            continue;
+                        }
                     }
 
                     $stmt = $pdo->prepare("SELECT * FROM users WHERE role = 'wali' AND (username = ? OR no_wa = ?) LIMIT 1");
