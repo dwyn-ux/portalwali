@@ -912,6 +912,16 @@ tr:last-child td {
   border-bottom: none;
 }
 
+.mutasi-table th.num,
+.mutasi-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mutasi-table td:nth-child(3) {
+  min-width: 160px;
+}
+
 @media (max-width: 640px) {
   .table-responsive {
     border: none;

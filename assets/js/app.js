@@ -1427,19 +1427,32 @@ function renderWaliKeuangan() {
         </div>
       </div>
       <div class="card">
-        ${rows.length ? [...rows].reverse().map((r) => `
-          <div class="list-item">
-            <div class="list-main">
-              <div class="list-title">${esc(r.keterangan || r.label_tagihan || r.akun || '-')}</div>
-              <div class="list-meta">${fmtDate(r.tanggal)}${r.no_bkm || r.no_bkk ? ' &middot; ' + esc(r.no_bkm || r.no_bkk) : ''}</div>
-            </div>
-            <div class="list-right">
-              <div style="font-weight:800;color:${r.arah === 'masuk' ? 'var(--success)' : 'var(--danger)'}">
-                ${r.arah === 'masuk' ? '+' : '-'}${rp(r.nominal)}
-              </div>
-              <div class="muted" style="font-size:11px">Saldo: ${rp(r.saldo)}</div>
-            </div>
-          </div>`).join('') : renderEmpty('wallet', 'Belum ada mutasi', 'Transaksi keluar atau masuk pada akun ini akan tampil di sini.')}
+        ${rows.length ? `
+        <div class="table-wrap table-responsive">
+          <table class="mutasi-table">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>No BKK</th>
+                <th>Keterangan Transaksi</th>
+                <th class="num">Masuk</th>
+                <th class="num">Keluar</th>
+                <th class="num">Saldo</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${[...rows].reverse().map((r) => `
+                <tr>
+                  <td data-label="Tanggal">${fmtDate(r.tanggal)}</td>
+                  <td data-label="No BKK">${esc(r.no_bkk || r.no_bkm || '-')}</td>
+                  <td data-label="Keterangan Transaksi">${esc(r.keterangan || r.label_tagihan || r.akun || '-')}</td>
+                  <td data-label="Masuk" class="num">${r.arah === 'masuk' ? `<span style="color:var(--success);font-weight:700">${rp(r.nominal)}</span>` : '<span class="muted">&mdash;</span>'}</td>
+                  <td data-label="Keluar" class="num">${r.arah === 'keluar' ? `<span style="color:var(--danger);font-weight:700">${rp(r.nominal)}</span>` : '<span class="muted">&mdash;</span>'}</td>
+                  <td data-label="Saldo" class="num">${rp(r.saldo)}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : renderEmpty('wallet', 'Belum ada mutasi', 'Transaksi keluar atau masuk pada akun ini akan tampil di sini.')}
       </div>`;
   } else if (sub === 'riwayat') {
     const payments = [];
