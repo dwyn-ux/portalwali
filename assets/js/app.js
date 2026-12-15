@@ -1091,10 +1091,7 @@ function renderWaliBeranda() {
     </div>`;
 
   /* Menu-menu lengkap kini tinggal di tab-nya masing-masing (grid ikon di
-     tab Tahfidz & Keuangan); Beranda menampilkan hero saldo/tagihan +
-     pintasan Menu Keuangan + ringkasan tahfidz. */
-  const inPreview = state.user?.role === 'admin' && state.previewChild;
-  if (!inPreview) ensureKeuTahunList();
+     tab Tahfidz & Keuangan); Beranda cukup hero saldo/tagihan + ringkasan. */
 
   return `
     ${renderNameAlert()}
@@ -1111,7 +1108,6 @@ function renderWaliBeranda() {
       ${heroPills}
       ${heroKeu}
     </section>
-    ${inPreview ? '' : keuanganMenuCardHtml({ activeTile: false })}
     ${ringkasanTh}
   `;
 }
