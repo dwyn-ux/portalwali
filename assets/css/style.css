@@ -922,6 +922,11 @@ tr:last-child td {
   min-width: 160px;
 }
 
+.mutasi-table tr.mutasi-open td {
+  background: var(--surface-subtle);
+  font-weight: 700;
+}
+
 @media (max-width: 640px) {
   .table-responsive {
     border: none;

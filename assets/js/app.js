@@ -1441,7 +1441,15 @@ function renderWaliKeuangan() {
               </tr>
             </thead>
             <tbody>
-              ${[...rows].reverse().map((r) => `
+              <tr class="mutasi-open">
+                <td data-label="Tanggal">&mdash;</td>
+                <td data-label="No BKK">&mdash;</td>
+                <td data-label="Keterangan Transaksi">Saldo Awal</td>
+                <td data-label="Masuk" class="num"><span class="muted">&mdash;</span></td>
+                <td data-label="Keluar" class="num"><span class="muted">&mdash;</span></td>
+                <td data-label="Saldo" class="num">${rp(data.saldo_awal)}</td>
+              </tr>
+              ${rows.map((r) => `
                 <tr>
                   <td data-label="Tanggal">${fmtDate(r.tanggal)}</td>
                   <td data-label="No BKK">${esc(r.no_bkk || r.no_bkm || '-')}</td>
