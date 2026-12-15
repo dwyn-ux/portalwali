@@ -391,15 +391,7 @@ async function loadKeuangan(sub = state.keuSub) {
   if (!ch) return;
   delete state.keuData[`err:${sub}`]; // error percobaan sebelumnya jangan menutupi data hasil retry
   try {
-    if (!state.keuYears.length) {
-      apiFetch('keuangan', { params: { child_id: ch.id, sub: 'tahun' } })
-        .then((r) => {
-          state.keuYears = r.keuangan?.tahun_daftar || [];
-          if (!state.keuTahun && r.keuangan?.tahun_aktif) state.keuTahun = String(r.keuangan.tahun_aktif);
-          render();
-        })
-        .catch(() => {});
-    }
+    ensureKeuTahunList();
     const params = { child_id: ch.id, sub };
     if (state.keuTahun) params.tahun = state.keuTahun;
     if (sub === 'mutasi') params.akun = state.keuAkun;
@@ -902,6 +894,47 @@ function menuTileHtml(onclick, icoName, label, sub, tone, active = false) {
     </button>`;
 }
 
+function keuanganYearSelectHtml() {
+  return state.keuYears.length ? `
+    <select class="input" style="width:auto;min-height:36px;padding:6px 10px;font-size:13px" aria-label="Pilih tahun keuangan" onchange="changeKeuYear(this.value)">
+      ${state.keuYears.map((y) => `<option value="${y}" ${String(y) === String(state.keuTahun) ? 'selected' : ''}>Tahun ${y}</option>`).join('')}
+    </select>` : '';
+}
+
+/* Daftar tahun sekali per sesi — dipakai pemilih Tahun di kartu Menu Keuangan
+   (tab Keuangan & Beranda) tanpa menunggu buka tab Keuangan. */
+function ensureKeuTahunList() {
+  if (state.keuYears.length || state._keuYearsAsked) return;
+  const ch = activeChild();
+  if (!ch) return;
+  state._keuYearsAsked = true;
+  apiFetch('keuangan', { params: { child_id: ch.id, sub: 'tahun' } })
+    .then((r) => {
+      state.keuYears = r.keuangan?.tahun_daftar || [];
+      if (!state.keuTahun && r.keuangan?.tahun_aktif) state.keuTahun = String(r.keuangan.tahun_aktif);
+      render();
+    })
+    .catch(() => { state._keuYearsAsked = false; });
+}
+
+/* Kartu "Menu Keuangan" (grid 6 tile ikon 3D) — dipakai tab Keuangan
+   (activeTile mengikuti sub terakhir dibuka) dan Beranda (tanpa tile aktif). */
+function keuanganMenuCardHtml({ activeTile = true } = {}) {
+  return `
+    <div class="card card-menu-keu">
+      <div class="card-header">
+        <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('landmark', 22)}</span><span>Menu Keuangan</span></h2>
+        ${keuanganYearSelectHtml()}
+      </div>
+      <div class="menu-grid menu-grid-keu">
+        ${keuanganMenuItems().map(([msub, akun, ico, lbl, sub2, tone]) => {
+          const isActive = activeTile && state.keuSub === msub && (!akun || akun === state.keuAkun);
+          return menuTileHtml(akun ? `goKeuanganSub('${msub}', '${akun}')` : `goKeuanganSub('${msub}')`, ico, lbl, sub2, tone, isActive);
+        }).join('')}
+      </div>
+    </div>`;
+}
+
 /* Nama wali masih bawaan/dummy? (hasil fallback sinkronisasi "Wali {nama anak}",
    atau isian generik seperti "Bpk Fulan") — harus diganti lewat Edit Profil. */
 function isPlaceholderWaliName() {
@@ -1058,7 +1091,10 @@ function renderWaliBeranda() {
     </div>`;
 
   /* Menu-menu lengkap kini tinggal di tab-nya masing-masing (grid ikon di
-     tab Tahfidz & Keuangan); Beranda cukup hero saldo/tagihan + ringkasan. */
+     tab Tahfidz & Keuangan); Beranda menampilkan hero saldo/tagihan +
+     pintasan Menu Keuangan + ringkasan tahfidz. */
+  const inPreview = state.user?.role === 'admin' && state.previewChild;
+  if (!inPreview) ensureKeuTahunList();
 
   return `
     ${renderNameAlert()}
@@ -1075,6 +1111,7 @@ function renderWaliBeranda() {
       ${heroPills}
       ${heroKeu}
     </section>
+    ${inPreview ? '' : keuanganMenuCardHtml({ activeTile: false })}
     ${ringkasanTh}
   `;
 }
@@ -1378,10 +1415,7 @@ function renderWaliKeuangan() {
   const data = state.keuData[cacheKey];
   const errMsg = state.keuData[`err:${sub}`];
 
-  const yearSelect = state.keuYears.length ? `
-    <select class="input" style="width:auto;min-height:36px;padding:6px 10px;font-size:13px" aria-label="Pilih tahun keuangan" onchange="changeKeuYear(this.value)">
-      ${state.keuYears.map((y) => `<option value="${y}" ${String(y) === String(state.keuTahun) ? 'selected' : ''}>Tahun ${y}</option>`).join('')}
-    </select>` : '';
+  const yearSelect = keuanganYearSelectHtml();
 
   let bodyHtml = '';
   if (errMsg) {
@@ -1558,18 +1592,7 @@ function renderWaliKeuangan() {
     </div>
     ${bodyHtml}
     <button type="button" class="btn btn-outline btn-back-full" style="margin-bottom:14px" onclick="closeKeuSub()">${icon('arrowLeft', 15)}<span>Kembali ke Menu Keuangan</span></button>` : `
-    <div class="card">
-      <div class="card-header">
-        <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('landmark', 22)}</span><span>Menu Keuangan</span></h2>
-        ${yearSelect}
-      </div>
-      <div class="menu-grid menu-grid-keu">
-        ${keuanganMenuItems().map(([msub, akun, ico, lbl, sub2, tone]) => {
-          const isActive = sub === msub && (!akun || akun === state.keuAkun);
-          return menuTileHtml(akun ? `goKeuanganSub('${msub}', '${akun}')` : `goKeuanganSub('${msub}')`, ico, lbl, sub2, tone, isActive);
-        }).join('')}
-      </div>
-    </div>`}
+    ${keuanganMenuCardHtml()}`}
   `;
 }
 

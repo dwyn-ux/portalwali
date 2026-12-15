@@ -1516,6 +1516,12 @@ tr:last-child td {
 
 /* Menu Keuangan: ikon 3D elegan tanpa kotak latar — bayangan berlapis
    memberi kedalaman pada SVG flat, warna tetap dari isi ikon sendiri. */
+.card-menu-keu .card-ico-amber {
+  background: #dbeafe;
+  color: #1e40af;
+  border-color: #93c5fd;
+}
+
 .menu-grid-keu .menu-ico {
   width: auto;
   height: auto;
