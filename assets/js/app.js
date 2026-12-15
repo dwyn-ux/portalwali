@@ -1722,7 +1722,7 @@ function renderAdmin() {
                     <td data-label="Santri"><div><strong>${esc(r.nama_santri)}</strong><div class="muted" style="font-size:11px">${esc(r.kelas)}</div></div></td>
                     <td data-label="Keuangan">${r.keuangan_santri_id ? `<span class="badge badge-ok">${esc(r.match_by.toUpperCase())}</span> ${esc(r.keuangan_nama)}` : '<span class="badge badge-warn">Belum cocok</span>'}</td>
                     <td data-label="No. WA"><input class="input sync-wa" data-idx="${idx}" style="min-height:34px;padding:5px 8px;font-size:12px;min-width:130px" value="${esc(r.no_wa_wali)}" placeholder="628..." /></td>
-                    <td data-label="Status">${r.already_linked ? '<span class="badge badge-info">Terhubung</span>' : '<span class="badge badge-warn">Baru</span>'}</td>
+                    <td data-label="Status">${r.already_linked ? ((r.keuangan_linked ?? !!r.keuangan_santri_id) ? '<span class="badge badge-info">Terhubung</span>' : '<span class="badge badge-warn">Belum ke Keuangan</span>') : '<span class="badge badge-warn">Baru</span>'}</td>
                   </tr>`).join('') || '<tr><td colspan="6" class="empty">Tidak ada data santri.</td></tr>'}
                   <tr class="row-empty-msg" style="display:none"><td colspan="6" class="empty">Tidak ada santri yang cocok dengan pencarian.</td></tr>
               </tbody>

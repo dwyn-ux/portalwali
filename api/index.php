@@ -403,10 +403,17 @@ try {
             }
 
             $kByNis = [];
+            $kByNisNorm = [];
             $kByName = [];
             foreach ($kList as $k) {
                 $nis = trim((string)($k['nis'] ?? ''));
-                if ($nis !== '') $kByNis[strtolower($nis)] = $k;
+                if ($nis !== '') {
+                    $kByNis[strtolower($nis)] = $k;
+                    if (ctype_digit($nis)) {
+                        $norm = ltrim($nis, '0');
+                        $kByNisNorm[$norm === '' ? '0' : $norm][] = $k;
+                    }
+                }
                 $nm = normalizeName((string)($k['nama'] ?? ''));
                 if ($nm !== '') $kByName[$nm][] = $k;
             }
@@ -421,7 +428,18 @@ try {
                 if ($tNis !== '' && isset($kByNis[strtolower($tNis)])) {
                     $kMatch = $kByNis[strtolower($tNis)];
                     $matchBy = 'nis';
-                } elseif ($tName !== '' && isset($kByName[$tName]) && count($kByName[$tName]) === 1) {
+                } elseif ($tNis !== '' && ctype_digit($tNis)) {
+                    /* NIS numerik beda format antar-server (mis. "1001" di
+                       Tahfidzku vs "001001" di Keuangan) — cocokkan tanpa
+                       nol di depan, hanya bila hasilnya unik. */
+                    $norm = ltrim($tNis, '0');
+                    $norm = $norm === '' ? '0' : $norm;
+                    if (isset($kByNisNorm[$norm]) && count($kByNisNorm[$norm]) === 1) {
+                        $kMatch = $kByNisNorm[$norm][0];
+                        $matchBy = 'nis';
+                    }
+                }
+                if (!$kMatch && $tName !== '' && isset($kByName[$tName]) && count($kByName[$tName]) === 1) {
                     $kMatch = $kByName[$tName][0];
                     $matchBy = 'nama';
                 }
@@ -441,6 +459,12 @@ try {
                     'keuangan_nama' => $kMatch ? (string)$kMatch['nama'] : '',
                     'match_by' => $matchBy,
                     'already_linked' => $linked !== null,
+                    /* already_linked hanya berarti baris ini sudah terhubung ke
+                       seorang wali di Portal (bisa lewat Tahfidz saja).
+                       keuangan_linked khusus: ada ID Keuangan segar dari
+                       pencocokan ini, atau ID tersimpan pada baris wali. */
+                    'keuangan_linked' => $kMatch !== null || trim((string)($linked['keuangan_santri_id'] ?? '')) !== '',
+                    'keuangan_stored_id' => trim((string)($linked['keuangan_santri_id'] ?? '')),
                     'linked_wali_id' => $linked['wali_id'] ?? '',
                 ];
             }
@@ -822,6 +846,7 @@ function safeUpstreamStatus(array $res, int $fallback = 502): int {
 
 function normalizeName(string $name): string {
     $s = strtolower(trim($name));
-    $s = preg_replace('/\s+/', ' ', $s);
+    $s = preg_replace('/[^a-z0-9]+/', ' ', $s);
+    $s = preg_replace('/\s+/', ' ', trim((string)$s));
     return (string)$s;
 }

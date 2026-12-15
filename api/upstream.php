@@ -133,10 +133,25 @@ function fetchKeuanganWali(array $child, string $sub, array $extraQuery = [], ?a
     if ($sub !== 'tahun' && $sid === '' && $nis === '') {
         return ['ok' => false, 'status' => 404, 'data' => null, 'error' => 'Santri belum terhubung ke aplikasi Keuangan.'];
     }
-    $params = array_merge(['p' => 'wali', 'sub' => $sub], $extraQuery);
-    if ($sid !== '') $params['santri_id'] = $sid;
-    elseif ($nis !== '') $params['nis'] = $nis;
-
     $method = $postBody !== null ? 'POST' : 'GET';
-    return upstreamRequest($method, appendQuery(KEUANGAN_API_URL, $params), $postBody);
+    $request = function (array $idParams) use ($sub, $extraQuery, $postBody, $method): array {
+        $params = array_merge(['p' => 'wali', 'sub' => $sub], $extraQuery, $idParams);
+        return upstreamRequest($method, appendQuery(KEUANGAN_API_URL, $params), $postBody);
+    };
+
+    if ($sid !== '') {
+        $res = $request(['santri_id' => $sid]);
+        /* ID Keuangan tersimpan bisa basi (santri dihapus/dibuat ulang di
+           Keuangan sehingga ID barunya berbeda) — Portal tetap menandainya
+           terhubung, tapi menu Keuangan selalu 404. Satu-satunya pengenal
+           lain yang dimiliki baris anak adalah NIS, jadi coba sekali lewat
+           NIS sebelum menyerah. 404 berarti server tidak menemukan santri
+           sama sekali pada percobaan pertama, jadi retry ini aman. */
+        if (!$res['ok'] && (int)($res['status'] ?? 0) === 404 && $nis !== '' && $nis !== $sid) {
+            $retry = $request(['nis' => $nis]);
+            if ($retry['ok']) return $retry;
+        }
+        return $res;
+    }
+    return $request(['nis' => $nis]);
 }
