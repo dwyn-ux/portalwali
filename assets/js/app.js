@@ -1428,7 +1428,7 @@ function renderWaliKeuangan() {
       </div>
       <div class="card">
         ${rows.length ? `
-        <div class="table-wrap table-responsive">
+        <div class="table-wrap">
           <table class="mutasi-table">
             <thead>
               <tr>

@@ -928,6 +928,23 @@ tr:last-child td {
 }
 
 @media (max-width: 640px) {
+  .mutasi-table {
+    font-size: 12px;
+    min-width: 560px;
+  }
+  .mutasi-table th,
+  .mutasi-table td {
+    padding: 8px 9px;
+  }
+  .mutasi-table th {
+    font-size: 11px;
+  }
+  .mutasi-table td:nth-child(3) {
+    min-width: 130px;
+  }
+}
+
+@media (max-width: 640px) {
   .table-responsive {
     border: none;
     overflow: visible;
