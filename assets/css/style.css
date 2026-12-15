@@ -1629,8 +1629,9 @@ tr:last-child td {
 
 .kk-kes { font-size: 12px; border: 1px solid #b9cdf0; background: #eef4fd; border-radius: 8px; padding: 8px 11px; margin-bottom: 8px; }
 
-.kk-ttd { display: flex; flex-direction: column; align-items: stretch; gap: 20px; margin-top: 10px; font-size: 12.5px; color: #0f2440; }
+.kk-ttd { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 16px; margin-top: 10px; font-size: 12.5px; color: #0f2440; }
 .kk-ttd-kiri, .kk-ttd-kanan { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.kk-ttd-kanan { align-items: flex-end; text-align: right; }
 .kk-ttd-kecil { font-size: 11.5px; }
 .kk-ttd-blok { display: flex; flex-direction: column; align-items: center; min-width: 220px; text-align: center; }
 
