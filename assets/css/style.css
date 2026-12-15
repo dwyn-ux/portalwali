@@ -929,18 +929,28 @@ tr:last-child td {
 
 @media (max-width: 640px) {
   .mutasi-table {
-    font-size: 12px;
-    min-width: 560px;
+    font-size: 11px;
+    width: 100%;
+    min-width: 0;
   }
   .mutasi-table th,
   .mutasi-table td {
-    padding: 8px 9px;
+    padding: 6px 5px;
   }
   .mutasi-table th {
-    font-size: 11px;
+    font-size: 10px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .mutasi-table th:nth-child(2),
+  .mutasi-table td:nth-child(2) {
+    display: none;
   }
   .mutasi-table td:nth-child(3) {
-    min-width: 130px;
+    min-width: 0;
+  }
+  .mutasi-table td.num {
+    font-size: 10.5px;
   }
 }
 
@@ -1640,6 +1650,34 @@ tr:last-child td {
 .kk-ttd-img { max-height: 52px; max-width: 170px; object-fit: contain; }
 .kk-ttd-ttd { position: relative; min-height: 52px; display: grid; place-items: center; }
 .kk-ttd-capov { position: absolute; max-height: 66px; max-width: 94px; object-fit: contain; opacity: .9; transform: rotate(-6deg); }
+
+/* Kartu Kepulangan muat di layar HP (hanya pratinjau modal; JPG/Cetak tetap 640px) */
+@media (max-width: 640px) {
+  .kk-wrap { padding: 6px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) { width: 100%; min-width: 0; padding: 16px 14px 14px; outline-offset: -7px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-kop { gap: 9px; padding-bottom: 9px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-logo { height: 42px; width: 42px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-kop-teks strong { font-size: 14px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-kop-teks span { font-size: 10.5px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-judul { font-size: 15px; letter-spacing: 1.5px; margin: 12px 0 10px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-identitas { gap: 8px 10px; margin-bottom: 10px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-identitas strong { font-size: 11.5px; white-space: normal; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-status { gap: 6px; margin-bottom: 10px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-status > div { padding: 6px 8px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-status strong { font-size: 11.5px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-tabel { font-size: 11px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-tabel th,
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-tabel td { padding: 6px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-tabel th { font-size: 10px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-kes { font-size: 11px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd { gap: 8px; font-size: 11.5px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd-blok { min-width: 0; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd-ruang { height: 40px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd-ttd { min-height: 40px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd-img { max-height: 40px; max-width: 105px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-ttd-capov { max-height: 50px; max-width: 74px; }
+  .kk-wrap .kk-kartu:not(.kk-force-wide) .kk-foot { font-size: 9.5px; margin-top: 12px; }
+}
 
 #kkPrintRoot { display: none; }
 

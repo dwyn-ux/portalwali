@@ -713,6 +713,8 @@ async function unduhKartuJPG(btn) {
       img.addEventListener('error', res, { once: true });
       setTimeout(res, 4000);
     })));
+    // Di HP pratinjau memakai lebar layar; JPG selalu dirender lebar penuh 640px.
+    el.classList.add('kk-force-wide');
     const canvas = await html2canvas(el, {
       backgroundColor: '#ffffff',
       scale: 2.5,
@@ -731,6 +733,7 @@ async function unduhKartuJPG(btn) {
   } catch (err) {
     toast(`Gagal membuat JPG (${err.message}). Gunakan "Cetak (Landscape)" lalu Simpan sebagai PDF.`, 'bad');
   } finally {
+    el.classList.remove('kk-force-wide');
     if (btn) { btn.disabled = false; btn.innerHTML = semula; }
   }
 }
