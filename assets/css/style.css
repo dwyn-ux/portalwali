@@ -252,8 +252,8 @@ a:focus-visible {
 }
 
 .card-keuangan {
-  border-color: var(--tone-amber-bd);
-  border-top: 3px solid #c27803;
+  border-color: #bfdbfe;
+  border-top: 3px solid #1d4ed8;
 }
 
 .card-akun {
@@ -296,6 +296,29 @@ a:focus-visible {
   color: var(--tone-indigo-ink);
   border: 1px solid var(--tone-indigo-bd);
 }
+
+/* ---------------- Tema khusus tab Keuangan — biru ---------------- */
+/* body.tab-keuangan di-set oleh render() hanya saat tab Keuangan aktif,
+   sehingga tab lain (Beranda/Tahfidz/Akun) tetap bertema hijau. */
+body.tab-keuangan {
+  --primary: #1d4ed8;
+  --primary-dark: #1e40af;
+  --primary-tint: #dbeafe;
+}
+body.tab-keuangan .child-bar {
+  background: linear-gradient(135deg, #ffffff 0%, #dbeafe 100%);
+  border-color: #bfdbfe;
+}
+body.tab-keuangan .card-ico-amber {
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-color: #93c5fd;
+}
+body.tab-keuangan .badge-info { border-color: rgba(29, 78, 216, 0.22); }
+body.tab-keuangan .avatar-mono { border-color: rgba(29, 78, 216, 0.22); }
+body.tab-keuangan .input:focus { box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12); }
+body.tab-keuangan .menu-tile.active { box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.22); }
+body.tab-keuangan .child-pill-nice.active { box-shadow: 0 6px 14px rgba(29, 78, 216, 0.30); }
 
 .card-header {
   display: flex;
