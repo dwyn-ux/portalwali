@@ -18,13 +18,22 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
         $headers[] = 'Content-Type: application/json';
     }
 
+    /* Label server tujuan untuk pesan kesalahan yang ramah wali. */
+    $host = (string)(parse_url($url, PHP_URL_HOST) ?: $url);
+    $label = stripos($host, 'bendahara') !== false || stripos($url, 'p=wali') !== false
+        ? 'server Keuangan'
+        : 'server tujuan';
+
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT => 12,
+            /* Timeout koneksi 10 dtk: DNS resolving di server produksi
+               terbukti bisa melebihi 4 dtk ("Resolving timed out after
+               4001 milliseconds") sehingga menu sesekali gagal 502. */
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 20,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
         ];
@@ -39,13 +48,14 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
         }
 
         if ($raw === false) {
-            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'Gagal menghubungi server tujuan: ' . $curlErr];
+            error_log('[portalwali] upstream tidak terjangkau dari ' . $host . ': ' . $curlErr);
+            return ['ok' => false, 'status' => 502, 'data' => null, 'error' => 'Koneksi ke ' . $label . ' gagal atau terlalu lambat. Coba lagi sebentar — bila terus berulang, hubungi admin pondok.'];
         }
     } else {
         $ctxOpts = [
             'http' => [
                 'method' => $method,
-                'timeout' => 12,
+                'timeout' => 20,
                 'ignore_errors' => true,
                 'header' => implode("\r\n", $headers),
             ],
@@ -80,12 +90,8 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
        mengeluarkan wali. Petakan ke 502 + pesan yang bisa ditindaklanjuti
        admin, dan catat status asli ke log server. */
     if ($status === 401 || $status === 403) {
-        $host = (string)(parse_url($url, PHP_URL_HOST) ?: $url);
         error_log('[portalwali] upstream menolak akses HTTP ' . $status . ' dari ' . $host
             . ' — periksa PORTAL_WALI_KEY Portal vs kunci di server tujuan');
-        $label = stripos($host, 'bendahara') !== false || stripos($url, 'p=wali') !== false
-            ? 'server Keuangan'
-            : 'server tujuan';
         return [
             'ok' => false,
             'status' => 502,
@@ -130,28 +136,98 @@ function fetchKeuanganSantriList(): array {
 function fetchKeuanganWali(array $child, string $sub, array $extraQuery = [], ?array $postBody = null): array {
     $sid = trim((string)($child['keuangan_santri_id'] ?? ''));
     $nis = trim((string)($child['nis'] ?? ''));
-    if ($sub !== 'tahun' && $sid === '' && $nis === '') {
-        return ['ok' => false, 'status' => 404, 'data' => null, 'error' => 'Santri belum terhubung ke aplikasi Keuangan.'];
-    }
     $method = $postBody !== null ? 'POST' : 'GET';
     $request = function (array $idParams) use ($sub, $extraQuery, $postBody, $method): array {
         $params = array_merge(['p' => 'wali', 'sub' => $sub], $extraQuery, $idParams);
         return upstreamRequest($method, appendQuery(KEUANGAN_API_URL, $params), $postBody);
     };
 
-    if ($sid !== '') {
-        $res = $request(['santri_id' => $sid]);
-        /* ID Keuangan tersimpan bisa basi (santri dihapus/dibuat ulang di
-           Keuangan sehingga ID barunya berbeda) — Portal tetap menandainya
-           terhubung, tapi menu Keuangan selalu 404. Satu-satunya pengenal
-           lain yang dimiliki baris anak adalah NIS, jadi coba sekali lewat
-           NIS sebelum menyerah. 404 berarti server tidak menemukan santri
-           sama sekali pada percobaan pertama, jadi retry ini aman. */
-        if (!$res['ok'] && (int)($res['status'] ?? 0) === 404 && $nis !== '' && $nis !== $sid) {
-            $retry = $request(['nis' => $nis]);
-            if ($retry['ok']) return $retry;
+    if ($sub !== 'tahun' && $sid === '' && $nis === '') {
+        /* Tanpa ID/NIS tersimpan pun nama santri bisa mempertemukannya di
+           daftar Keuangan (kecocokan unik) — coba itu sebelum menyerah. */
+        $foundId = findKeuanganSantriIdForChild($child);
+        if ($foundId === '') {
+            return ['ok' => false, 'status' => 404, 'data' => null, 'error' => 'Santri belum terhubung ke aplikasi Keuangan.'];
         }
-        return $res;
+        $sid = $foundId;
     }
-    return $request(['nis' => $nis]);
+
+    /* Urutan pengenal yang dicoba: ID Keuangan tersimpan, lalu NIS. ID
+       tersimpan bisa basi (santri dihapus/dibuat ulang di Keuangan) — Portal
+       tetap menandainya terhubung, tapi pencarian lewat ID selalu 404,
+       sehingga NIS wajib dicoba sebelum menyerah. */
+    $attempts = [];
+    if ($sid !== '') $attempts[] = ['santri_id' => $sid];
+    if ($nis !== '' && $nis !== $sid) $attempts[] = ['nis' => $nis];
+    if (!$attempts) return $request([]); // hanya sub=tahun tanpa pengenal
+
+    $firstRes = null;
+    foreach ($attempts as $idParams) {
+        $res = $request($idParams);
+        if ($res['ok']) return $res;
+        $firstRes ??= $res;
+        /* Kegagalan selain 404 (timeout, kunci ditolak) bersifat
+           infrastruktur: mencoba pengenal lain tidak akan menolong. */
+        if ((int)($res['status'] ?? 0) !== 404) return $res;
+    }
+
+    /* Semua pengenal tersimpan ditolak Keuangan (404). Terakhir, cari ID yang
+       benar di daftar santri Keuangan lewat NIS (termasuk beda format nol di
+       depan) atau nama unik — menolong baris anak yang ID/NIS-nya basi atau
+       salah format, tanpa mengubah data apa pun. */
+    $foundId = findKeuanganSantriIdForChild($child);
+    if ($foundId !== '' && $foundId !== $sid) {
+        $retry = $request(['santri_id' => $foundId]);
+        if ($retry['ok']) {
+            error_log('[portalwali] keuangan rescue: child ' . ($child['id'] ?? '?') . ' ketemu via daftar santri, id=' . $foundId);
+            return $retry;
+        }
+    }
+    return $firstRes;
+}
+
+/* Kunci pencocokan santri antar-server: huruf kecil, tanda baca/spasi
+   berlebih disamakan — sama seperti normalizeName() di index.php. */
+function portalMatchKey(string $v): string {
+    $s = strtolower(trim($v));
+    $s = preg_replace('/[^a-z0-9]+/', ' ', $s);
+    return trim((string)preg_replace('/\s+/', ' ', (string)$s));
+}
+
+/* Cari ID santri di daftar Keuangan yang cocok unik dengan baris anak
+   Portal berdasarkan NIS (persis, lalu tanpa nol di depan) atau nama.
+   Mengembalikan '' bila tidak ada kecocokan unik. */
+function findKeuanganSantriIdForChild(array $child): string {
+    $res = fetchKeuanganSantriList();
+    if (!$res['ok'] || !is_array($res['data']['list'] ?? null)) return '';
+    $list = $res['data']['list'];
+
+    $uniqueId = function (array $matches): string {
+        return count($matches) === 1 ? (string)$matches[0]['id'] : '';
+    };
+
+    $nis = trim((string)($child['nis'] ?? ''));
+    if ($nis !== '') {
+        $exact = [];
+        $norm = [];
+        $nisNorm = ctype_digit($nis) ? (ltrim($nis, '0') ?: '0') : null;
+        foreach ($list as $k) {
+            $kNis = trim((string)($k['nis'] ?? ''));
+            if ($kNis === '') continue;
+            if (strtolower($kNis) === strtolower($nis)) $exact[] = $k;
+            if ($nisNorm !== null && ctype_digit($kNis) && (ltrim($kNis, '0') ?: '0') === $nisNorm) $norm[] = $k;
+        }
+        if (($id = $uniqueId($exact)) !== '') return $id;
+        if (($id = $uniqueId($norm)) !== '') return $id;
+    }
+
+    $namaKey = portalMatchKey((string)($child['nama_santri'] ?? ''));
+    if ($namaKey !== '') {
+        $byName = [];
+        foreach ($list as $k) {
+            if (portalMatchKey((string)($k['nama'] ?? '')) === $namaKey) $byName[] = $k;
+        }
+        if (($id = $uniqueId($byName)) !== '') return $id;
+    }
+    return '';
 }
