@@ -320,6 +320,28 @@ body.tab-keuangan .input:focus { box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12); 
 body.tab-keuangan .menu-tile.active { box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.22); }
 body.tab-keuangan .child-pill-nice.active { box-shadow: 0 6px 14px rgba(29, 78, 216, 0.30); }
 
+/* Isi submenu Keuangan: ikon judul & kotak statistik non-biru ikut tema biru.
+   Warna semantik (lunas/tunggakan, masuk hijau/keluar merah) tetap. */
+body.tab-keuangan .detail-title .card-ico {
+  background: var(--primary-tint);
+  color: var(--primary-dark);
+  border-color: #93c5fd;
+}
+body.tab-keuangan .stat-emerald,
+body.tab-keuangan .stat-amber,
+body.tab-keuangan .stat-rose {
+  background: var(--primary-tint);
+  border-color: #93c5fd;
+}
+body.tab-keuangan .stat-emerald .stat-label,
+body.tab-keuangan .stat-emerald .stat-value,
+body.tab-keuangan .stat-amber .stat-label,
+body.tab-keuangan .stat-amber .stat-value,
+body.tab-keuangan .stat-rose .stat-label,
+body.tab-keuangan .stat-rose .stat-value {
+  color: var(--primary-dark);
+}
+
 .card-header {
   display: flex;
   align-items: center;
