@@ -1514,10 +1514,40 @@ tr:last-child td {
 .tone-rose { background: var(--tone-rose-bg); color: var(--tone-rose-ink); border-color: var(--tone-rose-bd); }
 .tone-violet { background: var(--tone-violet-bg); color: var(--tone-violet-ink); border-color: var(--tone-violet-bd); }
 
+/* Menu Keuangan: ikon 3D elegan tanpa kotak latar — bayangan berlapis
+   memberi kedalaman pada SVG flat, warna tetap dari isi ikon sendiri. */
+.menu-grid-keu .menu-ico {
+  width: auto;
+  height: auto;
+  background: none;
+  border: 0;
+  margin-bottom: 5px;
+}
+
+.menu-grid-keu .menu-ico .flat-ico {
+  width: 42px;
+  height: 42px;
+  filter:
+    drop-shadow(0 1px 1px rgba(15, 23, 42, 0.16))
+    drop-shadow(0 6px 10px rgba(15, 23, 42, 0.16))
+    drop-shadow(0 12px 22px rgba(15, 23, 42, 0.10));
+  transition: transform 160ms ease, filter 160ms ease;
+}
+
+.menu-grid-keu .menu-tile:hover .flat-ico,
+.menu-grid-keu .menu-tile.active .flat-ico {
+  transform: translateY(-2px) scale(1.06);
+  filter:
+    drop-shadow(0 2px 2px rgba(15, 23, 42, 0.18))
+    drop-shadow(0 10px 16px rgba(15, 23, 42, 0.20))
+    drop-shadow(0 18px 30px rgba(29, 78, 216, 0.16));
+}
+
 @media (max-width: 480px) {
   .menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .menu-tile { padding: 12px 3px 10px; border-radius: 12px; }
   .menu-ico { width: 48px; height: 48px; border-radius: 14px; }
+  .menu-grid-keu .menu-ico .flat-ico { width: 36px; height: 36px; }
   .menu-label { font-size: 10.5px; }
   .menu-sub { display: none; }
   .hero-saldo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

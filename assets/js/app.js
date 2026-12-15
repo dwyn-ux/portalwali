@@ -1563,7 +1563,7 @@ function renderWaliKeuangan() {
         <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('landmark', 22)}</span><span>Menu Keuangan</span></h2>
         ${yearSelect}
       </div>
-      <div class="menu-grid">
+      <div class="menu-grid menu-grid-keu">
         ${keuanganMenuItems().map(([msub, akun, ico, lbl, sub2, tone]) => {
           const isActive = sub === msub && (!akun || akun === state.keuAkun);
           return menuTileHtml(akun ? `goKeuanganSub('${msub}', '${akun}')` : `goKeuanganSub('${msub}')`, ico, lbl, sub2, tone, isActive);
