@@ -593,6 +593,16 @@ function tglSingkat(d) {
   return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
 }
 
+function angkaKw(n) {
+  return (Number(n) || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function tglLabel(d) {
+  const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  return `${Number(m[3])} ${(MONTH_NAMES_ID[Number(m[2]) - 1] || m[2]).slice(0, 3)} ${m[1]}`;
+}
+
 /* URL gambar profil Keuangan -> proxy same-origin Portal (agar bisa dirender
    ke JPG tanpa tercemar CORS). Path dibatasi assets/img/*, token lewat query. */
 function kartuImgSrc(url) {
@@ -1413,6 +1423,211 @@ const TAHFIDZ_SUBCOUNT = {
   profil: (s) => s.halaqahNames[0] || 'Detail anak',
 };
 
+function pernyataanSuratHTML(d, isi) {
+  const p = d.profil || {}, s = d.santri || {};
+  const nama   = (isi && isi.nama)   || '';
+  const alamat = (isi && isi.alamat) || '';
+  const ttd    = (isi && isi.ttd)    || '';
+  const belum  = (d.tagihan || []).filter((r) => Number(r.sisa || 0) > 0);
+  let total = 0;
+  const baris = belum.map((r, i) => {
+    const sisa = Number(r.sisa) || 0;
+    total += sisa;
+    const per  = r.per_angsur || [];
+    const vol  = per.length;
+    const noms = per.map((x) => Number(x.nominal) || 0).filter((n) => n > 0);
+    const seragam = noms.length > 0 && noms.every((n) => Math.abs(n - noms[0]) < 1);
+    const ket = r.rencana ? 'Bayar tunggal' : vol ? 'Angsur ' + vol + '\u00d7' : 'Belum ada rencana';
+    return `
+            <tr>
+              <td class="num">${i + 1}</td>
+              <td>${esc(r.label)}</td>
+              <td class="num">Rp ${angkaKw(sisa)}</td>
+              <td class="num">${vol || ''}</td>
+              <td class="num">${vol ? (seragam ? 'Rp ' + angkaKw(noms[0]) : 'beragam') : ''}</td>
+              <td class="num">${r.rencana ? 'Rp ' + angkaKw(sisa) : ''}</td>
+              <td class="num">${r.rencana ? esc(tglLabel(r.rencana)) : ''}</td>
+              <td class="ket">${esc(ket)}</td>
+            </tr>`;
+  }).join('');
+
+  return `
+    <article class="surat pn-surat" id="pn-body">
+      <header class="surat-kop">
+        <div class="surat-kop-logo">${p.logo ? `<img src="${esc(kartuImgSrc(p.logo))}" alt="Logo">` : esc((p.logo_teks || 'PP').toUpperCase().slice(0, 3))}</div>
+        <div class="surat-kop-txt">
+          <h2>${esc(p.nama_pesantren || 'Pesantren')}</h2>
+          <p class="surat-lembaga">${esc(p.nama_lembaga || 'LEMBAGA SOSIAL, PENDIDIKAN DAN DAKWAH')}</p>
+          <p>${p.alamat ? 'Sekretariat: ' + esc(p.alamat) : ''}</p>
+          <p>${[p.web ? 'Web: ' + esc(p.web) : '', p.telp ? 'Telp/Hp: ' + esc(p.telp) : ''].filter(Boolean).join('. ')}</p>
+        </div>
+        <div class="surat-kop-spasi" aria-hidden="true"></div>
+      </header>
+
+      <p class="pn-judul">Surat Pernyataan Kesanggupan<br>Menyelesaikan Biaya Pendidikan</p>
+      <p class="pn-bismillah">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</p>
+
+      <div class="surat-isi">
+        <p>Yang Bertanda tangan di bawah ini:</p>
+        <div class="pn-baris"><span class="pn-k">Nama</span><span class="pn-c">:</span><span class="pn-v">${esc(nama)}</span></div>
+        <div class="pn-baris"><span class="pn-k">Alamat</span><span class="pn-c">:</span><span class="pn-v">${esc(alamat)}</span></div>
+
+        <p style="margin-top:16px">Orang Tua/ Wali dari Santri:</p>
+        <div class="pn-baris"><span class="pn-k">Nama</span><span class="pn-c">:</span><span class="pn-v">${esc(s.nama || '')}</span></div>
+        <div class="pn-baris"><span class="pn-k">No</span><span class="pn-c">:</span><span class="pn-v">${esc(s.nis || '')}</span></div>
+
+        <p style="margin-top:16px">Dengan ini menyatakan sanggup untuk menyelesaikan seluruh biaya pendidikan di ${esc(p.nama_pesantren || 'pondok pesantren ini')} sebesar <strong>Rp ${angkaKw(total)}</strong> sesuai rincian pembayaran berikut:</p>
+
+        ${baris ? `
+        <table class="surat-tbl">
+          <thead>
+            <tr>
+              <th rowspan="2">No</th>
+              <th rowspan="2">Jenis Pembayaran</th>
+              <th rowspan="2">Jumlah</th>
+              <th colspan="2">Angsur setiap bulan</th>
+              <th colspan="2">Kontan</th>
+              <th rowspan="2">Keterangan</th>
+            </tr>
+            <tr>
+              <th>Vol</th><th>@ Nominal</th><th>Jumlah</th><th>Tanggal</th>
+            </tr>
+          </thead>
+          <tbody>${baris}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2" class="tot-label">Total</td>
+              <td class="num tot-nilai">Rp ${angkaKw(total)}</td>
+              <td colspan="5"></td>
+            </tr>
+          </tfoot>
+        </table>` : `<p class="surat-kosong">Tidak ada tagihan yang belum lunas untuk santri ini.</p>`}
+
+        <p>Demikian Surat Pernyataan Kesediaan ini saya buat dalam keadaan sadar tanpa tekanan dari pihak manapun.</p>
+      </div>
+
+      <footer class="pn-ttd">
+        <div class="pn-ttd-kiri">
+          <div class="pn-mengetahui">Mengetahui</div>
+          <div class="pn-kol2">
+            <div class="pn-kol">
+              <div class="st-jab">Mudir</div>
+              <div class="st-ttd-ruang st-ttd-cap">${p.cap ? `<img class="st-cap" src="${esc(kartuImgSrc(p.cap))}" alt="Cap Pesantren">` : ''}${p.ttd_mudir ? `<img src="${esc(kartuImgSrc(p.ttd_mudir))}" alt="TTD Mudir">` : ''}</div>
+              <div class="st-nama">${esc(p.mudir || '-')}</div>
+            </div>
+            <div class="pn-kol">
+              <div class="st-jab">Bendahara</div>
+              <div class="st-ttd-ruang st-ttd-cap">${p.cap ? `<img class="st-cap" src="${esc(kartuImgSrc(p.cap))}" alt="Cap Pesantren">` : ''}${p.ttd_bendahara ? `<img src="${esc(kartuImgSrc(p.ttd_bendahara))}" alt="TTD Bendahara">` : ''}</div>
+              <div class="st-nama">${esc(p.bendahara || '-')}</div>
+            </div>
+          </div>
+        </div>
+        <div class="pn-ttd-kanan">
+          <div class="st-tgl">${esc(p.kota || 'Ngawen')}, ${esc(tglPanjang(d.hari_ini))}</div>
+          <div class="st-kecil">yang membuat Pernyataan</div>
+          <div class="st-ttd-ruang">${ttd ? `<img src="${esc(ttd)}" alt="Tanda Tangan">` : ''}</div>
+          <div class="st-nama">${esc(nama)}</div>
+        </div>
+      </footer>
+    </article>`;
+}
+
+let pnDraf = { sid: '', nama: '', alamat: '', ttd: '' };
+let pnNow = { sid: '', nama: '', alamat: '', ttd: '' };
+
+function barisKepulangan(r, kunci) {
+  const id = esc(r.id);
+  const tanpaAksi = !r.id;
+  const tanpaTombol = tanpaAksi || !!kunci;
+  const ada = !!(r.rencana || (r.angsur || []).length);
+  const plan = r.rencana
+    ? `<span class="chip">📅 Rencana ${esc(tglLabel(r.rencana))}</span>`
+    : (r.angsur || []).length
+      ? `<span class="chip">✂ Angsur ${r.angsur.length}×: ${(r.angsur || []).map((t) => esc(tglLabel(t))).join(' · ')}</span>${r.angsur_lewat ? ' <span class="badge badge-warn">⏱ Lewat batas</span>' : ''}`
+      : tanpaAksi ? `<span class="chip">💳 Utang saldo Tagihan Lain</span>`
+      : `<span class="chip">Belum ada rencana</span>`;
+  const entri = (r.per_angsur && r.per_angsur.length) ? r.per_angsur
+    : (r.angsur || []).map((t) => ({ tanggal: t, nominal: 0 }));
+  const nE = entri.length;
+  const sisaE = Number(r.sisa) || 0;
+  const perE = nE ? Math.floor(sisaE / nE) : 0;
+  const nilaiE = (i, nm) => (nm > 0 ? nm : (nE ? (i === nE - 1 ? Math.round(sisaE - perE * (nE - 1)) : perE) : ''));
+  return `
+    <div class="wali-kk-baris">
+      <div class="wali-kk-info">
+        <strong>${esc(r.label)}</strong>
+        <span class="muted">${esc(fmtPeriode(r.periode))} · ${esc(r.jenis || '')} · sisa ${rp(sisaTampil(r))}</span>
+        <span class="muted">Nominal ${rp(r.nominal)} · Dibayar ${rp(r.dibayar)}</span>
+        <div class="wali-kk-plan">${plan}</div>
+        <div class="kk-form" id="kk-f-rencana-${id}" hidden>
+          <input class="input" type="date" data-inp-rencana="${id}" value="${esc(r.rencana || '')}">
+          <span class="hint">Pilih tanggal, lalu simpan lewat tombol di bawah ↓</span>
+        </div>
+        ${r.angsur_able ? `
+        <div class="kk-form kk-form-angsur" id="kk-f-angsur-${id}" hidden>
+          <div class="flex" style="gap:6px;align-items:center;flex-wrap:wrap">
+            <span class="muted" style="font-size:12px">Jumlah cicilan</span>
+            <input class="input" type="number" min="1" max="36" value="${nE || 3}" data-jml="${id}" style="width:64px">
+            <button type="button" class="btn btn-sm btn-outline" data-buat-tgl="${id}">Buat Tanggal</button>
+          </div>
+          <div class="kk-tgl-list" data-tgl-list="${id}">
+            ${entri.map((a, i) => `
+            <div class="kk-angsur-baris">
+              <input class="input" type="date" data-atgl value="${esc(a.tanggal || '')}">
+              <input class="input" type="number" min="1" step="any" data-anom value="${nilaiE(i, Number(a.nominal) || 0)}" placeholder="Nominal">
+            </div>`).join('')}
+          </div>
+          <div class="kk-angsur-total muted" data-total="${id}"></div>
+          <span class="hint" style="width:100%">Lengkapi tanggal + nominal (total = sisa), lalu simpan lewat tombol di bawah ↓</span>
+        </div>` : ''}
+      </div>
+      <div class="wali-kk-aksi">
+        ${tanpaTombol ? '' : `
+        <button type="button" class="btn btn-sm btn-outline" data-toggle-rencana="${id}">📅 Rencana</button>
+        ${r.angsur_able ? `<button type="button" class="btn btn-sm btn-outline" data-toggle-angsur="${id}">✂ Angsur</button>` : ''}
+        ${ada ? `<button type="button" class="btn btn-sm btn-danger" data-hapus-plan="${id}">✕ Hapus</button>` : ''}`}
+      </div>
+    </div>`;
+}
+
+function pnBlokHtml(d) {
+  const sid = String((d.santri || {}).id || '');
+  const pakaiDraf = pnDraf.sid === sid;
+  pnNow = {
+    sid,
+    nama: pakaiDraf ? pnDraf.nama : ((d.pernyataan && d.pernyataan.nama) || ''),
+    alamat: pakaiDraf ? pnDraf.alamat : ((d.pernyataan && d.pernyataan.alamat) || ''),
+    ttd: pakaiDraf ? pnDraf.ttd : '',
+  };
+  return `
+        <div class="pn-blok">
+          <div class="pn-blok-judul"><h3>✍️ Surat Pernyataan Kesanggupan</h3>
+            <span class="muted">Tanda tangan Mudir, Bendahara &amp; stempel tercetak otomatis — surat dikirim ke WhatsApp wali</span></div>
+          <div class="form-grid">
+            <div class="field full"><label for="pn-nama">Nama Pembuat Pernyataan</label>
+              <input class="input" id="pn-nama" maxlength="120" placeholder="Nama orang tua / wali" value="${escAttr(pnNow.nama)}"></div>
+            <div class="field full"><label for="pn-alamat">Alamat Pembuat Pernyataan</label>
+              <textarea class="input" id="pn-alamat" rows="2" maxlength="200" placeholder="Alamat lengkap">${esc(pnNow.alamat)}</textarea></div>
+            <div class="field full"><label>Tanda Tangan</label>
+              <div class="tt-box"><canvas id="pn-cv"></canvas></div>
+              <div class="flex" style="gap:8px;margin-top:6px;align-items:center;flex-wrap:wrap">
+                <button type="button" class="btn btn-sm btn-outline" id="pn-hapus">🗑 Hapus</button>
+                <span class="hint">Gambar tanda tangan dengan jari atau mouse di kotak putih.</span>
+              </div></div>
+          </div>
+
+          <button type="button" class="btn btn-block" id="pn-simpan" style="margin-top:12px">💾 Simpan Semua Rencana Bayar</button>
+          <p class="hint" style="margin-top:6px">Satu tombol menyimpan rencana bayar seluruh tagihan di atas.</p>
+
+          <div id="pn-preview" class="pn-gulir" style="margin-top:14px"></div>
+
+          <button type="button" class="btn btn-block" id="pn-kirim" style="margin-top:12px">📄 Buat Surat &amp; Kirim ke WhatsApp</button>
+          <p class="hint" style="margin-top:8px">${d.pernyataan
+            ? `✅ Surat terakhir dibuat ${esc(tglLabel(String(d.pernyataan.dibuat || '').slice(0, 10)))} — <a href="${escAttr(d.pernyataan.gambar_url ? kartuImgSrc(d.pernyataan.gambar_url) : '')}" target="_blank" rel="noopener">lihat gambar surat</a>`
+            : `Surat akan dikirim ke nomor WhatsApp wali${d.santri && d.santri.no_wa ? ' ' + esc(d.santri.no_wa) : ''}.`}</p>
+        </div>`;
+}
+
 function suratKesanggupanHtml(data) {
   const pn = data.pernyataan && typeof data.pernyataan === 'object' ? data.pernyataan : null;
   const kes = data.kesanggupan && typeof data.kesanggupan === 'object' ? data.kesanggupan : null;
@@ -1447,7 +1662,7 @@ function suratKesanggupanHtml(data) {
         </div>`;
   } else if (belumLunas) {
     pnHtml = `
-        <div class="alert alert-warn" style="margin:10px 0">${icon('fileText', 15)}<span><strong>Surat Pernyataan Kesanggupan belum dibuat</strong><br>Tagihan masih belum lunas — minta bendahara menerbitkan suratnya agar bisa ditandatangani.</span></div>`;
+        <div class="alert alert-warn" style="margin:10px 0">${icon('fileText', 15)}<span><strong>Surat Pernyataan Kesanggupan belum dibuat</strong><br>Tagihan masih belum lunas — terbitkan suratnya dari Kartu Kepulangan agar bisa ditandatangani.</span></div>`;
   }
   const kesHtml = kes ? `
         <div class="alert alert-ok" style="margin:10px 0">${icon('shieldCheck', 15)}<span><strong>Surat kesanggupan</strong>${kes.batas ? ` &mdash; batas <strong>${esc(tglPanjang(kes.batas))}</strong>` : ''}${kes.dibuat ? ` &middot; diisi ${esc(tglPanjang(String(kes.dibuat).slice(0, 10)))}` : ''}${kes.catatan ? `<br>${esc(kes.catatan)}` : ''}</span></div>` : '';
@@ -1598,23 +1813,9 @@ function renderWaliKeuangan() {
             : `<button type="button" class="btn btn-outline" style="width:100%" disabled>${icon('lock', 15)}<span>Kartu dapat diunduh setelah rencana lengkap / lunas</span></button>`}
         </div>
         ${suratKesanggupanHtml(data)}
-        ${belum.map((r) => `
-          <div class="list-item">
-            <div class="list-main">
-              <div class="list-title">${esc(r.label)} <span class="muted" style="font-weight:400;font-size:12px">(${esc(fmtPeriode(r.periode))})</span></div>
-              <div class="list-meta">Nominal ${rp(r.nominal)} &middot; Dibayar ${rp(r.dibayar)} &middot; Sisa: <strong class="num">${rp(sisaTampil(r))}</strong></div>
-              ${r.rencana ? `<div class="list-meta">${icon('calendar', 12)} Rencana bayar: <strong>${esc(r.rencana)}</strong></div>` : ''}
-              ${(r.per_angsur && r.per_angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.per_angsur.map((a) => `${esc(fmtDate(a.tanggal))}${Number(a.nominal || 0) > 0 ? ` (${rp(a.nominal)})` : ''}${a.lewat ? ' · lewat' : ''}`).join(' · ')}</div>` : ((r.angsur && r.angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.angsur.map((t) => esc(fmtDate(t))).join(' · ')}</div>` : '')}
-            </div>
-            <div class="list-right">
-              ${r.id && !data.terkunci ? `
-                <div class="kep-actions">
-                  <button type="button" class="btn btn-sm btn-outline" onclick="openRencanaModal('${esc(r.id)}')">${icon('calendarCheck', 14)}<span>Rencana</span></button>
-                  ${r.angsur_able ? `<button type="button" class="btn btn-sm btn-outline" onclick="openAngsurModal('${esc(r.id)}')">${icon('history', 14)}<span>Angsur</span></button>` : ''}
-                  ${(r.rencana || (r.angsur && r.angsur.length)) ? `<button type="button" class="btn btn-sm btn-outline kep-hapus" onclick="hapusPlanKepulangan('${esc(r.id)}')">${icon('trash', 13)}<span>Hapus</span></button>` : ''}
-                </div>` : ''}
-            </div>
-          </div>`).join('') || renderEmpty('shieldCheck', 'Semua tagihan lunas', 'Tidak ada sisa kewajiban untuk periode kepulangan ini.')}
+        ${belum.length ? `
+        <div class="wali-rows">${belum.map((r) => barisKepulangan(r, data.terkunci)).join('')}</div>
+        ${pnBlokHtml(data)}` : renderEmpty('shieldCheck', 'Semua tagihan lunas', 'Tidak ada sisa kewajiban untuk periode kepulangan ini.')}
         ${rows.length && !belum.length ? `<div class="muted" style="font-size:12px;text-align:center;margin-top:6px">Seluruh ${rows.length} tagihan tercatat lunas.</div>` : ''}
       </div>`;
   }
@@ -2090,6 +2291,211 @@ function bindAppEvents() {
       }
     };
   }
+
+  bindKepulanganPn();
+}
+
+function bindKepulanganPn() {
+  const kirimBtn = document.getElementById('pn-kirim');
+  const d = state.keuData['kepulangan'];
+  if (!kirimBtn || !d) return;
+  const belum = (d.tagihan || d.rows || []).filter((r) => Number(r.sisa || 0) > 0);
+  const ch = activeChild();
+
+  const post = async (body) => {
+    if (!ch) throw new Error('Santri belum terpilih');
+    const res = await apiFetch('keuangan_kepulangan', {
+      params: { child_id: ch.id, tahun: state.keuTahun },
+      body,
+    });
+    state.keuData['kepulangan'] = res.kepulangan;
+    return res.kepulangan;
+  };
+
+  const pnBox = document.getElementById('pn-preview');
+  const simpanDraf = () => { pnDraf = { ...pnNow }; };
+  const pnRender = () => { if (pnBox) pnBox.innerHTML = pernyataanSuratHTML(d, pnNow); };
+  if (pnBox) pnRender();
+
+  const pnNama = document.getElementById('pn-nama');
+  const pnAlamat = document.getElementById('pn-alamat');
+  if (pnNama) pnNama.oninput = () => { pnNow.nama = pnNama.value; simpanDraf(); pnRender(); };
+  if (pnAlamat) pnAlamat.oninput = () => { pnNow.alamat = pnAlamat.value; simpanDraf(); pnRender(); };
+
+  const pnCv = document.getElementById('pn-cv');
+  if (pnCv) {
+    const W = 560, H = 170, dpr = window.devicePixelRatio || 1;
+    pnCv.width = W * dpr; pnCv.height = H * dpr;
+    pnCv.style.width = '100%'; pnCv.style.height = 'auto'; pnCv.style.touchAction = 'none';
+    const g = pnCv.getContext('2d');
+    g.scale(dpr, dpr);
+    g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0f172a';
+    if (pnNow.ttd) {
+      const im = new Image();
+      im.onload = () => { try { g.drawImage(im, 0, 0, W, H); } catch (e) {} };
+      im.src = pnNow.ttd;
+    }
+    let menggambar = false, last = null;
+    const posisi = (e) => {
+      const r = pnCv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+    };
+    const adaGoresan = () => {
+      try {
+        const dd = g.getImageData(0, 0, pnCv.width, pnCv.height).data;
+        for (let i = 3; i < dd.length; i += 4) { if (dd[i] > 0) return true; }
+      } catch (e) { return true; }
+      return false;
+    };
+    const pnSimpanTtd = () => { pnNow.ttd = adaGoresan() ? pnCv.toDataURL('image/png') : ''; simpanDraf(); pnRender(); };
+    pnCv.addEventListener('pointerdown', (e) => { menggambar = true; last = posisi(e); pnCv.setPointerCapture(e.pointerId); e.preventDefault(); });
+    pnCv.addEventListener('pointermove', (e) => {
+      if (!menggambar) return;
+      const p = posisi(e);
+      g.beginPath(); g.moveTo(last.x, last.y); g.lineTo(p.x, p.y); g.stroke();
+      last = p; e.preventDefault();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => pnCv.addEventListener(ev, () => {
+      if (!menggambar) return;
+      menggambar = false;
+      pnSimpanTtd();
+    }));
+    const pnHapus = document.getElementById('pn-hapus');
+    if (pnHapus) pnHapus.onclick = () => { g.clearRect(0, 0, W, H); pnSimpanTtd(); };
+  }
+
+  kirimBtn.onclick = async () => {
+    const nama = String(pnNow.nama || '').trim();
+    const alamat = String(pnNow.alamat || '').trim();
+    if (!nama) return toast('Isi nama pembuat pernyataan', 'bad');
+    if (!alamat) return toast('Isi alamat pembuat pernyataan', 'bad');
+    if (!pnNow.ttd) return toast('Gambar tanda tangan dulu di kotak putih', 'bad');
+    const semula = kirimBtn.innerHTML;
+    kirimBtn.disabled = true;
+    kirimBtn.innerHTML = `${icon('refresh', 16)}<span>Membuat surat…</span>`;
+    try {
+      pnRender();
+      const jpg = await pnJpg();
+      await post({ act: 'pernyataan', nama, alamat, ttd: pnNow.ttd, gambar: jpg });
+      toast('Surat pernyataan dikirim ke WhatsApp wali', 'ok');
+      render();
+    } catch (err) {
+      toast(err.message, 'bad');
+      kirimBtn.disabled = false;
+      kirimBtn.innerHTML = semula;
+    }
+  };
+
+  const pnSimpan = document.getElementById('pn-simpan');
+  if (pnSimpan) pnSimpan.onclick = async () => {
+    const rencana = [], angsur = [], lewat = [];
+    belum.forEach((r) => {
+      const id = r.id;
+      if (!id) return;
+      const fr = document.getElementById(`kk-f-rencana-${id}`);
+      if (fr && !fr.hidden) {
+        const inp = document.querySelector(`[data-inp-rencana="${id}"]`);
+        if (inp && inp.value) rencana.push({ id, tanggal: inp.value });
+        return;
+      }
+      const fa = document.getElementById(`kk-f-angsur-${id}`);
+      if (!fa || fa.hidden) return;
+      const baris = barisAngsur(id).filter((x) => x.tanggal);
+      if (!baris.length) return;
+      const total = baris.reduce((a, x) => a + (Number(x.nominal) || 0), 0);
+      const sisaR = Number(r.sisa) || 0;
+      if (baris.some((x) => !(Number(x.nominal) > 0)) || Math.abs(total - sisaR) > 0.5) {
+        lewat.push(r.label); return;
+      }
+      angsur.push({ id, angsur: baris });
+    });
+    if (lewat.length) return toast('Lengkapi dulu tanggal & nominal (total = sisa): ' + lewat.join(', '), 'bad');
+    if (!rencana.length && !angsur.length) return toast('Belum ada tanggal rencana bayar yang diisi', 'bad');
+    pnSimpan.disabled = true;
+    try {
+      await post({ act: 'rencana-semua', rencana, angsur });
+      toast(`Rencana bayar ${rencana.length + angsur.length} tagihan tersimpan`, 'ok');
+      render();
+    } catch (err) {
+      toast(err.message, 'bad');
+      pnSimpan.disabled = false;
+    }
+  };
+
+  const barisAngsur = (id) => [...document.querySelectorAll(`[data-tgl-list="${id}"] .kk-angsur-baris`)].map((row) => ({
+    tanggal: (row.querySelector('[data-atgl]') || {}).value || '',
+    nominal: Number((row.querySelector('[data-anom]') || {}).value || 0),
+  }));
+  const updTotalAngsur = (id) => {
+    const box = document.querySelector(`[data-total="${id}"]`);
+    if (!box) return;
+    const r = belum.find((x) => String(x.id) === String(id));
+    const sisaR = r ? Number(r.sisa) || 0 : 0;
+    const baris = barisAngsur(id);
+    if (!baris.length) { box.textContent = ''; return; }
+    const total = baris.reduce((a, x) => a + (x.nominal > 0 ? x.nominal : 0), 0);
+    const pas = Math.abs(total - sisaR) <= 0.5;
+    box.innerHTML = `Total <strong>${rp(total)}</strong> / sisa ${rp(sisaR)} ${pas ? '&#10004;' : '&mdash; nominal harus pas dengan sisa'}`;
+    box.classList.toggle('neg', !pas);
+  };
+  const pasangInputAngsur = (id) => {
+    document.querySelectorAll(`[data-tgl-list="${id}"] input`).forEach((inp) => { inp.oninput = () => updTotalAngsur(id); });
+  };
+
+  document.querySelectorAll('[data-toggle-rencana]').forEach((b) => {
+    b.onclick = () => {
+      const id = b.getAttribute('data-toggle-rencana');
+      const f = document.getElementById('kk-f-rencana-' + id);
+      const fa = document.getElementById('kk-f-angsur-' + id);
+      if (fa) fa.hidden = true;
+      if (f) f.hidden = !f.hidden;
+    };
+  });
+  document.querySelectorAll('[data-toggle-angsur]').forEach((b) => {
+    b.onclick = () => {
+      const id = b.getAttribute('data-toggle-angsur');
+      const f = document.getElementById('kk-f-angsur-' + id);
+      const fr = document.getElementById('kk-f-rencana-' + id);
+      if (fr) fr.hidden = true;
+      if (!f) return;
+      f.hidden = !f.hidden;
+      if (!f.hidden) { pasangInputAngsur(id); updTotalAngsur(id); }
+    };
+  });
+  document.querySelectorAll('[data-buat-tgl]').forEach((b) => {
+    b.onclick = () => {
+      const id = b.getAttribute('data-buat-tgl');
+      const n = Math.min(36, Math.max(1, Number((document.querySelector(`[data-jml="${id}"]`) || {}).value) || 3));
+      const r = belum.find((x) => String(x.id) === String(id));
+      const sisaR = r ? Number(r.sisa) || 0 : 0;
+      const per = Math.floor(sisaR / n);
+      const list = document.querySelector(`[data-tgl-list="${id}"]`);
+      if (!list) return;
+      list.innerHTML = Array.from({ length: n }, (_, i) => {
+        const nm = i === n - 1 ? Math.round(sisaR - per * (n - 1)) : per;
+        return `<div class="kk-angsur-baris"><input class="input" type="date" data-atgl>` +
+          `<input class="input" type="number" min="1" step="any" data-anom value="${nm > 0 ? nm : ''}" placeholder="Nominal"></div>`;
+      }).join('');
+      pasangInputAngsur(id);
+      updTotalAngsur(id);
+    };
+  });
+  document.querySelectorAll('[data-hapus-plan]').forEach((b) => {
+    b.onclick = () => hapusPlanKepulangan(b.getAttribute('data-hapus-plan'));
+  });
+}
+
+async function pnJpg() {
+  const el = document.getElementById('pn-body');
+  if (!el) throw new Error('Pratinjau surat belum ada');
+  if (typeof html2canvas !== 'function') throw new Error('Renderer gambar belum siap — muat ulang aplikasi lalu coba lagi');
+  await Promise.all([...el.querySelectorAll('img')].map((img) => (img.complete && img.naturalWidth) ? Promise.resolve() : new Promise((res) => {
+    img.addEventListener('load', res, { once: true });
+    img.addEventListener('error', res, { once: true });
+    setTimeout(res, 4000);
+  })));
+  const canvas = await html2canvas(el, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false });
+  return canvas.toDataURL('image/jpeg', 0.9);
 }
 
 window.resetLogo = async () => {
@@ -2460,177 +2866,6 @@ window.openWaliModal = (id = '') => {
       loadAdminWali();
     } catch (err) {
       toast(err.message, 'bad');
-    }
-  };
-};
-
-window.openRencanaModal = (tagihanId) => {
-  const kep = state.keuData['kepulangan'];
-  const row = ((kep?.tagihan || kep?.rows) || []).find((r) => String(r.id) === String(tagihanId));
-  const label = row?.label || tagihanId;
-  const currentTanggal = row?.rencana || '';
-  const ch = activeChild();
-  if (!ch) return;
-
-  const { modal, close } = openDialog({
-    title: 'Rencana Pembayaran',
-    small: true,
-    bodyHtml: `
-      <form id="rc-form">
-        <p class="muted" style="font-size:13px;margin:0 0 12px">Tagihan: <strong>${esc(label)}</strong></p>
-        <div class="field">
-          <label for="rc-date">Tanggal Rencana Bayar</label>
-          <input class="input" id="rc-date" type="date" value="${esc(currentTanggal)}" required />
-        </div>
-        <div class="row-between" style="margin-top:14px">
-          <button type="button" class="btn btn-outline" id="rc-cancel">Batal</button>
-          <button type="submit" class="btn">Simpan Rencana</button>
-        </div>
-      </form>`,
-  });
-  modal.querySelector('#rc-cancel').onclick = close;
-  modal.querySelector('#rc-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const tgl = modal.querySelector('#rc-date').value.trim();
-    if (!tgl) return;
-    try {
-      const res = await apiFetch('keuangan_kepulangan', {
-        params: { child_id: ch.id, tahun: state.keuTahun },
-        body: { act: 'rencana', tagihan_id: tagihanId, tanggal: tgl },
-      });
-      state.keuData['kepulangan'] = res.kepulangan;
-      close();
-      toast('Rencana bayar disimpan.', 'ok');
-      render();
-    } catch (err) {
-      toast(err.message, 'bad');
-    }
-  };
-};
-
-/* ---- Angsuran Kartu Kepulangan (tanggal + nominal, total wajib = sisa) ---- */
-function ymdLocal(d) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-function addMonthsYmd(ymd, months) {
-  const m = String(ymd || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return ymd;
-  const base = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  base.setMonth(base.getMonth() + months);
-  return ymdLocal(base);
-}
-
-window.openAngsurModal = (tagihanId) => {
-  const kep = state.keuData['kepulangan'];
-  const row = ((kep?.tagihan || kep?.rows) || []).find((r) => String(r.id) === String(tagihanId));
-  const ch = activeChild();
-  if (!row || !ch) return;
-  const sisa = Number(row.sisa || 0);
-  const entriAwal = (row.per_angsur && row.per_angsur.length)
-    ? row.per_angsur.map((a) => ({ tanggal: a.tanggal || '', nominal: Number(a.nominal || 0) }))
-    : (row.angsur || []).map((t) => ({ tanggal: t, nominal: 0 }));
-
-  const { modal, close } = openDialog({
-    title: 'Angsur Tagihan',
-    bodyHtml: `
-      <form id="ang-form">
-        <p class="muted" style="font-size:13px;margin:0 0 4px">Tagihan: <strong>${esc(row.label)}</strong> (${esc(fmtPeriode(row.periode))})</p>
-        <p class="muted" style="font-size:13px;margin:0 0 12px">Sisa yang harus diangsur penuh: <strong class="num" style="color:var(--danger)">${rp(sisa)}</strong>${kep.tanggal_kepulangan ? ` &middot; Tanggal angsuran harus setelah <strong>${esc(tglPanjang(kep.tanggal_kepulangan))}</strong>` : ''}</p>
-        <div class="row-between" style="margin-bottom:10px">
-          <label style="font-size:13px;font-weight:600">Jumlah cicilan
-            <input class="input" id="ang-jml" type="number" min="1" max="36" value="${entriAwal.length || 3}" style="width:76px;display:inline-block;margin-left:8px;min-height:36px;padding:5px 9px" />
-          </label>
-          <button type="button" class="btn btn-sm btn-outline" id="ang-buat">${icon('calendar', 14)}<span>Buat Tanggal</span></button>
-        </div>
-        <div id="ang-list"></div>
-        <div id="ang-total" class="muted" style="font-size:13px;margin:8px 0 14px"></div>
-        <div class="row-between">
-          <button type="button" class="btn btn-outline" id="ang-cancel">${icon('x', 15)}<span>Batal</span></button>
-          <button type="submit" class="btn">${icon('check', 16)}<span>Simpan Angsuran</span></button>
-        </div>
-      </form>`,
-  });
-
-  const listEl = modal.querySelector('#ang-list');
-  const totalEl = modal.querySelector('#ang-total');
-  const baris = () => [...listEl.querySelectorAll('.ang-baris')].map((el) => ({
-    tanggal: el.querySelector('[data-atgl]').value || '',
-    nominal: Number(el.querySelector('[data-anom]').value || 0),
-  }));
-  const updTotal = () => {
-    const b = baris();
-    if (!b.length) { totalEl.textContent = ''; return; }
-    const total = b.reduce((a, x) => a + (x.nominal > 0 ? x.nominal : 0), 0);
-    const pas = Math.abs(total - sisa) <= 0.5;
-    totalEl.innerHTML = `Total <strong class="num">${rp(total)}</strong> / sisa <strong class="num">${rp(sisa)}</strong> ${pas ? '<span style="color:var(--success);font-weight:700">✔ Pas</span>' : '<span class="neg">— nominal harus pas dengan sisa</span>'}`;
-  };
-  const buatBaris = (tanggal, nominal) => {
-    const div = document.createElement('div');
-    div.className = 'ang-baris';
-    div.innerHTML = `
-      <input type="date" class="input" data-atgl value="${escAttr(tanggal || '')}" />
-      <input type="number" class="input" data-anom min="1" step="any" value="${nominal > 0 ? Math.round(nominal) : ''}" placeholder="Nominal" />
-      <button type="button" class="btn btn-sm btn-outline btn-icon" data-adel aria-label="Hapus baris">${icon('x', 14)}</button>`;
-    div.querySelector('[data-adel]').onclick = () => { div.remove(); updTotal(); };
-    div.querySelectorAll('input').forEach((inp) => { inp.oninput = updTotal; });
-    return div;
-  };
-  const mulaiDari = () => {
-    const existing = entriAwal.find((e) => e.tanggal);
-    if (existing) return existing.tanggal;
-    if (kep.tanggal_kepulangan) return addMonthsYmd(kep.tanggal_kepulangan, 1);
-    return addMonthsYmd(ymdLocal(new Date()), 1);
-  };
-  const isiAwal = () => {
-    listEl.innerHTML = '';
-    if (!entriAwal.length) { updTotal(); return; }
-    const n = entriAwal.length;
-    const per = Math.floor(sisa / n);
-    entriAwal.forEach((e, i) => {
-      const nm = e.nominal > 0 ? e.nominal : (i === n - 1 ? Math.round(sisa - per * (n - 1)) : per);
-      listEl.appendChild(buatBaris(e.tanggal, nm));
-    });
-    updTotal();
-  };
-  modal.querySelector('#ang-buat').onclick = () => {
-    const n = Math.min(36, Math.max(1, Number(modal.querySelector('#ang-jml').value) || 3));
-    const per = Math.floor(sisa / n);
-    const t0 = mulaiDari();
-    listEl.innerHTML = '';
-    for (let i = 0; i < n; i++) {
-      listEl.appendChild(buatBaris(addMonthsYmd(t0, i), i === n - 1 ? Math.round(sisa - per * (n - 1)) : per));
-    }
-    updTotal();
-  };
-  modal.querySelector('#ang-cancel').onclick = close;
-  isiAwal();
-
-  modal.querySelector('#ang-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const b = baris().filter((x) => x.tanggal);
-    if (!b.length) return toast('Isi tanggal angsuran dulu — klik "Buat Tanggal"', 'bad');
-    if (b.some((x) => !(x.nominal > 0))) return toast('Nominal tiap angsuran wajib diisi', 'bad');
-    if (new Set(b.map((x) => x.tanggal)).size !== b.length) return toast('Tanggal angsuran tidak boleh kembar', 'bad');
-    if (kep.tanggal_kepulangan && b.some((x) => x.tanggal <= kep.tanggal_kepulangan)) {
-      return toast(`Tanggal angsuran harus setelah tanggal kepulangan (${tglPanjang(kep.tanggal_kepulangan)})`, 'bad');
-    }
-    const total = b.reduce((a, x) => a + x.nominal, 0);
-    if (Math.abs(total - sisa) > 0.5) return toast(`Total nominal (${rp(total)}) harus sama dengan sisa tagihan (${rp(sisa)})`, 'bad');
-    const btn = modal.querySelector('#ang-form button[type="submit"]');
-    btn.disabled = true;
-    try {
-      const res = await apiFetch('keuangan_kepulangan', {
-        params: { child_id: ch.id, tahun: state.keuTahun },
-        body: { act: 'angsur', tagihan_id: tagihanId, angsur: b },
-      });
-      state.keuData['kepulangan'] = res.kepulangan;
-      close();
-      toast('Angsuran tersimpan.', 'ok');
-      render();
-    } catch (err) {
-      toast(err.message, 'bad');
-      btn.disabled = false;
     }
   };
 };

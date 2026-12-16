@@ -33,7 +33,7 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
                terbukti bisa melebihi 4 dtk ("Resolving timed out after
                4001 milliseconds") sehingga menu sesekali gagal 502. */
             CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => 20,
+            CURLOPT_TIMEOUT => 30,
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
         ];
@@ -55,7 +55,7 @@ function upstreamRequest(string $method, string $url, ?array $jsonBody = null): 
         $ctxOpts = [
             'http' => [
                 'method' => $method,
-                'timeout' => 20,
+                'timeout' => 30,
                 'ignore_errors' => true,
                 'header' => implode("\r\n", $headers),
             ],
