@@ -1531,6 +1531,23 @@ function renderWaliKeuangan() {
     const sKep = data.santri || {};
     const belum = rows.filter((r) => Number(r.sisa || 0) > 0);
     const kes = data.kesanggupan && typeof data.kesanggupan === 'object' ? data.kesanggupan : null;
+    const pn = data.pernyataan && typeof data.pernyataan === 'object' ? data.pernyataan : null;
+    let pnHtml = '';
+    if (pn) {
+      const wa = pn.wa && typeof pn.wa === 'object' ? pn.wa : null;
+      const st = wa ? String(wa.status || '') : '';
+      const stTxt = st === 'terkirim' ? 'Terkirim ke WhatsApp wali'
+        : st === 'gagal' ? 'Gagal terkirim'
+        : (st === 'antre' || st === 'proses') ? 'Dalam antrean kirim' : '';
+      const stCls = st === 'terkirim' ? 'badge-ok' : st === 'gagal' ? 'badge-bad' : 'badge-warn';
+      const pnUrl = pn.gambar_url ? kartuImgSrc(pn.gambar_url) : '';
+      pnHtml = `
+        <div class="alert ${st === 'gagal' ? 'alert-warn' : 'alert-ok'}" style="margin:10px 0">
+          ${icon('fileText', 15)}
+          <span><strong>Surat Pernyataan Kesanggupan dari admin</strong>${pn.dibuat ? ` &mdash; dibuat <strong>${esc(tglPanjang(String(pn.dibuat).slice(0, 10)))}</strong>` : ''}${pn.nama ? ` atas nama <strong>${esc(pn.nama)}</strong>` : ''}${stTxt ? ` <span class="badge ${stCls}">${esc(stTxt)}</span>` : ''}
+          ${pnUrl ? `<br><a href="${escAttr(pnUrl)}" target="_blank" rel="noopener">Lihat surat (gambar)</a>` : ''}</span>
+        </div>`;
+    }
     bodyHtml = `
       <div class="card card-kepulangan">
         <div class="kep-id">
@@ -1557,7 +1574,8 @@ function renderWaliKeuangan() {
             ? `<button type="button" class="btn" style="width:100%" onclick="openKartuModal()">${icon('download', 16)}<span>Lihat &amp; Unduh Kartu Kepulangan</span></button>`
             : `<button type="button" class="btn btn-outline" style="width:100%" disabled>${icon('lock', 15)}<span>Kartu dapat diunduh setelah rencana lengkap / lunas</span></button>`}
         </div>
-        ${kes ? `<div class="alert alert-ok" style="margin:10px 0">${icon('fileText', 15)}<span>Surat kesanggupan terisi${kes.tanggal ? ` — batas <strong>${esc(kes.tanggal)}</strong>` : ''}${kes.nominal ? ` senilai <strong class="num">${rp(kes.nominal)}</strong>` : ''}${kes.catatan ? ` &middot; ${esc(kes.catatan)}` : ''}</span></div>` : ''}
+        ${pnHtml}
+        ${kes ? `<div class="alert alert-ok" style="margin:10px 0">${icon('shieldCheck', 15)}<span><strong>Surat kesanggupan</strong>${kes.batas ? ` &mdash; batas <strong>${esc(tglPanjang(kes.batas))}</strong>` : ''}${kes.dibuat ? ` &middot; diisi ${esc(tglPanjang(String(kes.dibuat).slice(0, 10)))}` : ''}${kes.catatan ? `<br>${esc(kes.catatan)}` : ''}</span></div>` : ''}
         ${belum.map((r) => `
           <div class="list-item">
             <div class="list-main">
