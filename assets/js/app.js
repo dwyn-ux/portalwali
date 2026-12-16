@@ -182,6 +182,11 @@ function rp(n) {
   return (num < 0 ? '-Rp ' : 'Rp ') + fmt;
 }
 
+function sisaTampil(r) {
+  const t = Number((r && r.tampil_sisa) || 0);
+  return t > 0 ? t : Number((r && r.sisa) || 0);
+}
+
 function fmtDate(d) {
   if (!d) return '-';
   return String(d).slice(0, 10);
@@ -617,7 +622,7 @@ function kartuKepulanganHTML(d) {
     if (r.angsur && r.angsur.length) return `Angsur ${r.angsur.length}x — ` + r.angsur.map((t) => tglSingkat(t)).join(', ');
     return '—';
   };
-  const baris = belum.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.periode)}</td><td class="num">${esc(rp(r.tampil_sisa ?? r.sisa))}</td><td>${esc(planOf(r))}</td></tr>`).join('');
+  const baris = belum.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.periode)}</td><td class="num">${esc(rp(sisaTampil(r)))}</td><td>${esc(planOf(r))}</td></tr>`).join('');
   const kes = d.kesanggupan && typeof d.kesanggupan === 'object' ? d.kesanggupan : null;
   return `
   <div class="kk-kartu" id="kkKartuPreview">
@@ -1438,7 +1443,7 @@ function renderWaliKeuangan() {
                 <div class="list-meta">Periode: ${esc(r.periode)} &middot; Nominal: ${rp(r.nominal)} &middot; Dibayar: ${rp(r.dibayar)}</div>
               </div>
               <div class="list-right">
-                <div style="font-weight:700;font-size:14px">${rp(r.tampil_sisa ?? r.sisa)}</div>
+                <div style="font-weight:700;font-size:14px">${rp(sisaTampil(r))}</div>
                 <span class="badge ${badgeCls}">${esc(r.status)}</span>
               </div>
             </div>`;
@@ -1552,7 +1557,7 @@ function renderWaliKeuangan() {
           <div class="list-item">
             <div class="list-main">
               <div class="list-title">${esc(r.label)} <span class="muted" style="font-weight:400;font-size:12px">(${esc(fmtPeriode(r.periode))})</span></div>
-              <div class="list-meta">Nominal ${rp(r.nominal)} &middot; Dibayar ${rp(r.dibayar)} &middot; Sisa: <strong class="num">${rp(r.tampil_sisa ?? r.sisa)}</strong></div>
+              <div class="list-meta">Nominal ${rp(r.nominal)} &middot; Dibayar ${rp(r.dibayar)} &middot; Sisa: <strong class="num">${rp(sisaTampil(r))}</strong></div>
               ${r.rencana ? `<div class="list-meta">${icon('calendar', 12)} Rencana bayar: <strong>${esc(r.rencana)}</strong></div>` : ''}
               ${(r.per_angsur && r.per_angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.per_angsur.map((a) => `${esc(fmtDate(a.tanggal))}${Number(a.nominal || 0) > 0 ? ` (${rp(a.nominal)})` : ''}${a.lewat ? ' · lewat' : ''}`).join(' · ')}</div>` : ((r.angsur && r.angsur.length) ? `<div class="list-meta">${icon('history', 12)} Angsuran: ${r.angsur.map((t) => esc(fmtDate(t))).join(' · ')}</div>` : '')}
             </div>
