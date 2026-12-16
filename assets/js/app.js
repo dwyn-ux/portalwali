@@ -1416,6 +1416,7 @@ const TAHFIDZ_SUBCOUNT = {
 function suratKesanggupanHtml(data) {
   const pn = data.pernyataan && typeof data.pernyataan === 'object' ? data.pernyataan : null;
   const kes = data.kesanggupan && typeof data.kesanggupan === 'object' ? data.kesanggupan : null;
+  const belumLunas = Number(data.sisa_total || 0) > 0 || Number(data.jumlah_belum || 0) > 0;
   let pnHtml = '';
   if (pn) {
     const wa = pn.wa && typeof pn.wa === 'object' ? pn.wa : null;
@@ -1426,11 +1427,27 @@ function suratKesanggupanHtml(data) {
     const stCls = st === 'terkirim' ? 'badge-ok' : st === 'gagal' ? 'badge-bad' : 'badge-warn';
     const pnUrl = pn.gambar_url ? kartuImgSrc(pn.gambar_url) : '';
     pnHtml = `
-        <div class="alert ${st === 'gagal' ? 'alert-warn' : 'alert-ok'}" style="margin:10px 0">
-          ${icon('fileText', 15)}
-          <span><strong>Surat Pernyataan Kesanggupan dari admin</strong>${pn.dibuat ? ` &mdash; dibuat <strong>${esc(tglPanjang(String(pn.dibuat).slice(0, 10)))}</strong>` : ''}${pn.nama ? ` atas nama <strong>${esc(pn.nama)}</strong>` : ''}${stTxt ? ` <span class="badge ${stCls}">${esc(stTxt)}</span>` : ''}
-          ${pnUrl ? `<br><a href="${escAttr(pnUrl)}" target="_blank" rel="noopener">Lihat surat (gambar)</a>` : ''}</span>
+        <div class="surat-card">
+          <div class="surat-head">
+            ${icon('fileText', 16)}
+            <strong>Surat Pernyataan Kesanggupan</strong>
+            ${stTxt ? `<span class="badge ${stCls}">${esc(stTxt)}</span>` : ''}
+          </div>
+          <div class="surat-meta">
+            ${pn.nama ? `Pembuat: <strong>${esc(pn.nama)}</strong>` : ''}
+            ${pn.dibuat ? `${pn.nama ? ' &middot; ' : ''}dibuat <strong>${esc(tglPanjang(String(pn.dibuat).slice(0, 10)))}</strong>` : ''}
+            ${pn.no_hp ? `<br>Nomor WhatsApp wali: ${esc(pn.no_hp)}` : ''}
+          </div>
+          ${pnUrl ? `
+          <div class="surat-gambar">
+            <img src="${escAttr(pnUrl)}" alt="Surat Pernyataan Kesanggupan" loading="lazy" onerror="this.parentElement.classList.add('gagal')">
+            <p class="surat-gagal">Gambar surat gagal dimuat.</p>
+            <a class="surat-buka" href="${escAttr(pnUrl)}" target="_blank" rel="noopener">${icon('eye', 14)}<span>Buka surat ukuran penuh</span></a>
+          </div>` : `<div class="surat-meta">Gambar surat belum tersedia.</div>`}
         </div>`;
+  } else if (belumLunas) {
+    pnHtml = `
+        <div class="alert alert-warn" style="margin:10px 0">${icon('fileText', 15)}<span><strong>Surat Pernyataan Kesanggupan belum dibuat</strong><br>Tagihan masih belum lunas — minta bendahara menerbitkan suratnya agar bisa ditandatangani.</span></div>`;
   }
   const kesHtml = kes ? `
         <div class="alert alert-ok" style="margin:10px 0">${icon('shieldCheck', 15)}<span><strong>Surat kesanggupan</strong>${kes.batas ? ` &mdash; batas <strong>${esc(tglPanjang(kes.batas))}</strong>` : ''}${kes.dibuat ? ` &middot; diisi ${esc(tglPanjang(String(kes.dibuat).slice(0, 10)))}` : ''}${kes.catatan ? `<br>${esc(kes.catatan)}` : ''}</span></div>` : '';
