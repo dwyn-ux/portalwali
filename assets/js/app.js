@@ -18,7 +18,7 @@ const state = {
   keuOpen: false, // false: grid Menu Keuangan saja; true: isi submenu saja (grid hilang)
   keuSub: 'tagihan', // tagihan | mutasi | riwayat | kepulangan
   keuAkun: 'uang-saku',
-  keuTahun: '',
+  keuTahun: String(new Date().getFullYear()),
   overviewData: null,
   tahfidzData: null,
   keuData: {},
@@ -916,7 +916,12 @@ function ensureKeuTahunList() {
   apiFetch('keuangan', { params: { child_id: ch.id, sub: 'tahun' } })
     .then((r) => {
       state.keuYears = r.keuangan?.tahun_daftar || [];
-      if (!state.keuTahun && r.keuangan?.tahun_aktif) state.keuTahun = String(r.keuangan.tahun_aktif);
+      if (!state.keuYears.some((y) => String(y) === state.keuTahun)) {
+        const aktif = String(r.keuangan?.tahun_aktif || '');
+        state.keuTahun = state.keuYears.some((y) => String(y) === aktif)
+          ? aktif
+          : String(state.keuYears[state.keuYears.length - 1] || '');
+      }
       render();
     })
     .catch(() => { state._keuYearsAsked = false; });
