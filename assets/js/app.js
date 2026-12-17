@@ -1474,7 +1474,7 @@ function pernyataanSuratHTML(d, isi) {
 
         <p style="margin-top:16px">Orang Tua/ Wali dari Santri:</p>
         <div class="pn-baris"><span class="pn-k">Nama</span><span class="pn-c">:</span><span class="pn-v">${esc(s.nama || '')}</span></div>
-        <div class="pn-baris"><span class="pn-k">No</span><span class="pn-c">:</span><span class="pn-v">${esc(s.nis || '')}</span></div>
+        <div class="pn-baris"><span class="pn-k">NISN</span><span class="pn-c">:</span><span class="pn-v">${esc(s.nis || '')}</span></div>
 
         <p style="margin-top:16px">Dengan ini menyatakan sanggup untuk menyelesaikan seluruh biaya pendidikan di ${esc(p.nama_pesantren || 'pondok pesantren ini')} sebesar <strong>Rp ${angkaKw(total)}</strong> sesuai rincian pembayaran berikut:</p>
 
@@ -2314,7 +2314,14 @@ function bindKepulanganPn() {
 
   const pnBox = document.getElementById('pn-preview');
   const simpanDraf = () => { pnDraf = { ...pnNow }; };
-  const pnRender = () => { if (pnBox) pnBox.innerHTML = pernyataanSuratHTML(d, pnNow); };
+  const pnRender = () => {
+    if (!pnBox) return;
+    const nisn = ch ? String(ch.nis || '').trim() : '';
+    pnBox.innerHTML = pernyataanSuratHTML(
+      nisn ? { ...d, santri: { ...(d.santri || {}), nis: nisn } } : d,
+      pnNow
+    );
+  };
   if (pnBox) pnRender();
 
   const pnNama = document.getElementById('pn-nama');
