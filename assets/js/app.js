@@ -9,6 +9,7 @@ const state = {
   token: localStorage.getItem(TOKEN_KEY) || '',
   user: null,
   settings: { nama_pesantren: 'Pondok Pesantren', subjudul: 'Portal Wali Santri Terpadu', logo: '', logo_v: '', logo_icons: '' },
+  features: {}, // peta efektif fitur wali dari server (kunci tidak ada = aktif, kompatibel data lama)
   children: [],
   activeChildId: '',
   isDefaultAdminPass: false,
@@ -31,6 +32,96 @@ const state = {
   loading: false,
   saldoVisible: false,
 };
+
+/* ---------------- Katalog fitur frontend wali (toggle admin) ----------------
+   Cermin dari waliFeatureCatalog() di api/db.php — server adalah penegak
+   utamanya (API menolak fitur mati untuk wali), daftar ini untuk panel
+   Pengaturan admin & gerbang tampilan. Kunci tidak ada di settings =
+   aktif, jadi payload lama tetap menampilkan semua fitur. */
+const WALI_FEATURES = [
+  { k: 'tahfidz', label: 'Tab & Menu Tahfidz', group: 'Modul Utama' },
+  { k: 'keuangan', label: 'Tab & Menu Keuangan', group: 'Modul Utama' },
+  { k: 'beranda_saldo', label: 'Saldo di Beranda', desc: 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', group: 'Beranda', parent: 'keuangan' },
+  { k: 'beranda_tagihan', label: 'Tagihan Bulan Berjalan di Beranda', desc: 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', group: 'Beranda', parent: 'keuangan' },
+  { k: 'beranda_ringkasan_tahfidz', label: 'Ringkasan Tahfidz di Beranda', group: 'Beranda', parent: 'tahfidz' },
+  { k: 'tahfidz_blok', label: 'Blok Hafalan', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_ziyadah', label: 'Ziyadah Hafalan', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_bacaan', label: 'Ziyadah Bacaan', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_tahsin', label: 'Tahsin', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_mutqin', label: "Tasmi' 1 Juz (Mutqin)", group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_murojaah', label: 'Murojaah Harian', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_kehadiran', label: 'Kehadiran', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_talim', label: 'Jurnal Talim', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_raport', label: 'Raport', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_catatan', label: 'Catatan Ustadz', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'tahfidz_profil', label: 'Profil Santri', desc: 'Data diri santri, halaqah & ustadz pengampu di menu Tahfidz', group: 'Menu Tahfidz', parent: 'tahfidz' },
+  { k: 'keu_tagihan', label: 'Biaya Tagihan', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_mutasi_uang_saku', label: 'Mutasi Uang Saku', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_mutasi_tabungan', label: 'Mutasi Tabungan', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_mutasi_tagihan_lain', label: 'Mutasi Tagihan Lain', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_riwayat', label: 'Riwayat Pembayaran', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_kepulangan', label: 'Kartu Kepulangan', desc: 'Termasuk rencana bayar & angsuran kepulangan', group: 'Menu Keuangan', parent: 'keuangan' },
+];
+const WALI_FEATURE_PARENT = {};
+WALI_FEATURES.forEach((f) => { if (f.parent) WALI_FEATURE_PARENT[f.k] = f.parent; });
+const WALI_FEATURE_LABEL = {};
+WALI_FEATURES.forEach((f) => { WALI_FEATURE_LABEL[f.k] = f.label; });
+
+function featureRawOn(key) {
+  const s = state.settings || {};
+  if (s['feat_' + key] !== undefined) return String(s['feat_' + key]) === '1';
+  if (s.features && typeof s.features === 'object' && s.features[key] !== undefined) return !!s.features[key];
+  if (state.features && state.features[key] !== undefined) return !!state.features[key];
+  return true;
+}
+
+/* Efektif: fitur itu sendiri dan semua induknya aktif. */
+function featureOn(key) {
+  if (!key) return true;
+  const seen = {};
+  let cur = key;
+  while (cur && !seen[cur]) {
+    seen[cur] = true;
+    if (!featureRawOn(cur)) return false;
+    cur = WALI_FEATURE_PARENT[cur] || null;
+  }
+  return true;
+}
+
+function featureOffToast(key) {
+  toast(`Fitur ${WALI_FEATURE_LABEL[key] || 'ini'} sedang tidak aktif.`, 'bad');
+}
+
+const TAHFIDZ_PORTAL_FEAT = {
+  blok: 'tahfidz_blok', ziyadah: 'tahfidz_ziyadah', bacaan: 'tahfidz_bacaan', tahsin: 'tahfidz_tahsin',
+  mutqin: 'tahfidz_mutqin', murojaah: 'tahfidz_murojaah', kehadiran: 'tahfidz_kehadiran',
+  talim: 'tahfidz_talim', raport: 'tahfidz_raport', catatan: 'tahfidz_catatan', profil: 'tahfidz_profil',
+};
+
+/* Blok Hafalan adalah turunan ziyadah+mutqin: tanpa keduanya tak ada isi. */
+function tahfidzSubEnabled(sub) {
+  if (!featureOn('tahfidz')) return false;
+  if (sub === 'blok') return featureOn('tahfidz_blok') && (featureOn('tahfidz_ziyadah') || featureOn('tahfidz_mutqin'));
+  return featureOn(TAHFIDZ_PORTAL_FEAT[sub] || '');
+}
+
+function keuanganSubEnabled(sub, akun) {
+  if (!featureOn('keuangan')) return false;
+  if (sub === 'mutasi') {
+    const byAkun = { 'uang-saku': 'keu_mutasi_uang_saku', 'tabungan': 'keu_mutasi_tabungan', 'tagihan-lain': 'keu_mutasi_tagihan_lain' };
+    return featureOn(byAkun[akun || state.keuAkun] || 'keu_mutasi_uang_saku');
+  }
+  if (sub === 'riwayat') return featureOn('keu_riwayat');
+  if (sub === 'kepulangan') return featureOn('keu_kepulangan');
+  if (sub === 'tagihan') return featureOn('keu_tagihan');
+  return true; // ringkas/tahun: cukup modul Keuangan
+}
+
+function syncFeaturesFrom(res) {
+  if (!res) return;
+  if (res.settings) state.settings = { ...state.settings, ...res.settings };
+  if (res.features) state.features = res.features;
+}
 
 /* ---------------- Monochrome SVG Icons ---------------- */
 const ICON_PATHS = {
@@ -324,6 +415,7 @@ async function boot() {
   try {
     const pub = await apiFetch('public');
     state.settings = { ...state.settings, ...pub };
+    state.features = pub.features || state.features;
   } catch (e) {}
 
   if (!state.token) {
@@ -336,6 +428,7 @@ async function boot() {
     state.user = me.user;
     state.children = me.children || [];
     state.settings = me.settings || state.settings;
+    state.features = me.features || state.features;
     state.isDefaultAdminPass = !!me.is_default_admin_password;
     if (state.user.role === 'admin') {
       state.tab = 'sync';
@@ -379,6 +472,7 @@ async function loadOverview() {
 }
 
 async function loadTahfidz() {
+  if (!featureOn('tahfidz')) return;
   const ch = activeChild();
   if (!ch) return;
   try {
@@ -392,6 +486,7 @@ async function loadTahfidz() {
 }
 
 async function loadKeuangan(sub = state.keuSub) {
+  if (!keuanganSubEnabled(sub)) return;
   const ch = activeChild();
   if (!ch) return;
   delete state.keuData[`err:${sub}`]; // error percobaan sebelumnya jangan menutupi data hasil retry
@@ -897,7 +992,7 @@ function keuanganMenuItems() {
     ['mutasi', 'tagihan-lain', 'fileText', 'Mutasi Tagihan Lain', 'Saldo & mutasi', 'indigo'],
     ['riwayat', '', 'history', 'Riwayat Pembayaran', 'Yang sudah dibayar', 'sage'],
     ['kepulangan', '', 'ticket', 'Kartu Kepulangan', 'Rencana & angsuran', 'rose'],
-  ];
+  ].filter(([msub, akun]) => keuanganSubEnabled(msub, akun || undefined));
 }
 
 function menuTileHtml(onclick, icoName, label, sub, tone, active = false) {
@@ -946,12 +1041,12 @@ function keuanganMenuCardHtml({ activeTile = true } = {}) {
         <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('landmark', 22)}</span><span>Menu Keuangan</span></h2>
         ${keuanganYearSelectHtml()}
       </div>
-      <div class="menu-grid menu-grid-keu">
+      ${keuanganMenuItems().length ? `<div class="menu-grid menu-grid-keu">
         ${keuanganMenuItems().map(([msub, akun, ico, lbl, sub2, tone]) => {
           const isActive = activeTile && state.keuSub === msub && (!akun || akun === state.keuAkun);
           return menuTileHtml(akun ? `goKeuanganSub('${msub}', '${akun}')` : `goKeuanganSub('${msub}')`, ico, lbl, sub2, tone, isActive);
         }).join('')}
-      </div>
+      </div>` : renderEmpty('wallet', 'Menu Keuangan tidak aktif', 'Semua menu Keuangan sedang dinonaktifkan admin pondok.')}
     </div>`;
 }
 
@@ -1022,9 +1117,11 @@ function renderWaliBeranda() {
       ${state.children.map((c) => `<button type="button" class="hero-pill ${c.id === ch.id ? 'active' : ''}" onclick="selectChild('${esc(c.id)}')"><span class="hp-ava" aria-hidden="true">${esc(initials(c.nama_santri))}</span><span>${esc(c.nama_santri)}</span></button>`).join('')}
     </div>` : '';
 
-  const heroKeu = !keuOk ? `
+  const showBerandaSaldo = featureOn('beranda_saldo');
+  const showBerandaTagihan = featureOn('beranda_tagihan');
+  const heroKeu = !featureOn('keuangan') || (!showBerandaSaldo && !showBerandaTagihan) ? '' : !keuOk ? `
       <div class="hero-alert">${icon('alert', 16)}<span>${esc(ov.keuangan?.error || 'Data keuangan belum tersedia.')}</span></div>` : `
-      <div class="hero-saldo">
+      ${showBerandaSaldo ? `<div class="hero-saldo">
         <div class="hero-saldo-left">
           <div class="hero-saldo-label">Total Saldo ${esc(namaSantri.split(' ')[0])}</div>
           <div class="hero-saldo-value num ${totalSaldo < 0 ? 'neg-on-dark' : ''}" id="heroSaldoValue">${esc(rpMask(totalSaldo))}</div>
@@ -1044,8 +1141,8 @@ function renderWaliBeranda() {
           <span class="hero-chip-ico">${icon('receipt', 16)}</span>
           <span class="hero-chip-txt"><span>Tagihan Lain</span><strong class="num ${Number(saldo.tagihan_lain || 0) < 0 ? 'neg-on-dark' : ''}">${esc(rpMask(saldo.tagihan_lain || 0))}</strong></span>
         </button>
-      </div>
-      <button type="button" class="hero-tagihan" onclick="goKeuanganSub('tagihan')">
+      </div>` : ''}
+      ${showBerandaTagihan ? `<button type="button" class="hero-tagihan" onclick="goKeuanganSub('tagihan')">
         <span class="hero-tagihan-ico">${icon(sisaBulan > 0 ? 'receipt' : 'shieldCheck', 18)}</span>
         <span class="hero-tagihan-main">
           <span class="hero-tagihan-label">Tagihan ${esc(fmtPeriode(tb.periode || keu.periode))}
@@ -1055,7 +1152,7 @@ function renderWaliBeranda() {
           <span class="progress-track hero-progress"><span class="progress-fill" style="width:${persenBulan}%"></span></span>
         </span>
         ${icon('chevronRight', 18)}
-      </button>`;
+      </button>` : ''}`;
 
   const thProgs = thData ? tahfidzProgramsFor(thData, ch) : [];
   const thTahsinOnly = thProgs.length > 0 && !thProgs.includes('Ziyadah') && !thProgs.includes('Mutqin');
@@ -1073,7 +1170,7 @@ function renderWaliBeranda() {
           ${thSum.lastSetor.nilai ? `<span class="badge badge-ok">Nilai ${esc(thSum.lastSetor.nilai)}</span>` : ''}
         </button>` : '';
 
-  const ringkasanTh = !thOk ? `
+  const ringkasanTh = !featureOn('beranda_ringkasan_tahfidz') ? '' : !thOk ? `
     <div class="card card-tahfidz">
       <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${flatIcon('book', 17)}</span><span>Ringkasan Tahfidz</span></h2></div>
       <div class="alert alert-warn">${icon('alert', 16)}<span>${esc(ov.tahfidz?.error || 'Data tahfidz belum tersedia.')}</span></div>
@@ -1135,6 +1232,7 @@ function renderWaliBeranda() {
 function renderWaliTahfidz() {
   const ch = activeChild();
   if (!ch) return '';
+  if (!featureOn('tahfidz')) return `<div class="card">${renderEmpty('book', 'Menu Tahfidz tidak aktif', 'Menu Tahfidz sedang dinonaktifkan admin pondok. Silakan hubungi admin bila membutuhkan data ini.')}</div>`;
   const data = state.tahfidzData;
   if (!data) return `<div class="card">${renderEmpty('book', 'Memuat data tahfidz', 'Mengambil riwayat setoran dan kehadiran.')}</div>`;
   if (data._error) return `<div class="card"><div class="alert alert-warn">${icon('alert', 16)}<span>${esc(data._error)}</span></div></div>`;
@@ -1164,8 +1262,9 @@ function renderWaliTahfidz() {
     ['raport', `Raport (${sum.totalRaport})`, 'award', feat('raport') ? '' : 'raport'],
     ['catatan', `Catatan (${(data.catatan || []).length})`, 'messageSquare', ''],
     ['profil', 'Profil Santri', 'user', ''],
-  ].filter((s) => !s[3] && (!allowedSubs || allowedSubs.has(s[0])))
+  ].filter((s) => !s[3] && tahfidzSubEnabled(s[0]) && (!allowedSubs || allowedSubs.has(s[0])))
    .sort((a, b) => orderOf(a[0]) - orderOf(b[0]));
+  if (!SUBS.length) return `<div class="card">${renderEmpty('book', 'Menu Tahfidz tidak aktif', 'Semua menu Tahfidz sedang dinonaktifkan admin pondok.')}</div>`;
   if (!SUBS.some((s) => s[0] === sub)) sub = SUBS[0][0];
   const tahsinOnly = programs.length > 0 && !programs.includes('Ziyadah') && !programs.includes('Mutqin');
 
@@ -1348,10 +1447,13 @@ function renderWaliTahfidz() {
       ${!(data.santri) && !(data.halaqah || []).length && !(data.ustadz || []).length ? renderEmpty('user', 'Profil belum tersedia', '') : ''}`;
   }
 
+  const showStatHafalan = tahfidzSubEnabled('tahsin') || tahfidzSubEnabled('blok') || tahfidzSubEnabled('ziyadah') || tahfidzSubEnabled('mutqin');
+  const showStatHalaqah = featureOn('tahfidz_profil');
+  const showStatKehadiran = featureOn('tahfidz_kehadiran');
   return `
     <div class="card card-tahfidz">
       <div class="grid-3">
-        ${tahsinOnly ? `
+        ${showStatHafalan ? (tahsinOnly ? `
         <div class="stat-box stat-sage">
           <div class="stat-label">Setoran Tahsin</div>
           <div class="stat-value">${sum.totalTahsin}x</div>
@@ -1362,17 +1464,17 @@ function renderWaliTahfidz() {
           <div class="stat-value">${sum.pages} hal</div>
           <div class="stat-sub">${esc(sum.juzText)} (${sum.pctMushaf}%)</div>
           <div class="progress-track"><div class="progress-fill" style="width:${sum.pctMushaf}%"></div></div>
-        </div>`}
-        <div class="stat-box stat-sky">
+        </div>`) : ''}
+        ${showStatHalaqah ? `<div class="stat-box stat-sky">
           <div class="stat-label">Halaqah</div>
           <div class="stat-value" style="font-size:14px">${esc(data.santri?.halaqah || sum.halaqahNames.join(', ') || '-')}</div>
           <div class="stat-sub">${esc(sum.ustadzNames.join(', ') || '-')}</div>
-        </div>
-        <div class="stat-box stat-sage">
+        </div>` : ''}
+        ${showStatKehadiran ? `<div class="stat-box stat-sage">
           <div class="stat-label">Kehadiran</div>
           <div class="stat-value">${sum.pctHadir}%</div>
           <div class="stat-sub">${sum.hadirCount}/${sum.hadirTotal} sesi</div>
-        </div>
+        </div>` : ''}
       </div>
     </div>
 
@@ -1672,6 +1774,10 @@ function suratKesanggupanHtml(data) {
 function renderWaliKeuangan() {
   const ch = activeChild();
   if (!ch) return '';
+  if (!featureOn('keuangan')) return `<div class="card">${renderEmpty('wallet', 'Menu Keuangan tidak aktif', 'Menu Keuangan sedang dinonaktifkan admin pondok. Silakan hubungi admin bila membutuhkan data ini.')}</div>`;
+  if (!keuanganSubEnabled(state.keuSub)) return `
+    <div class="card">${renderEmpty('wallet', 'Menu ini tidak aktif', 'Menu ini sedang dinonaktifkan admin pondok.')}</div>
+    <button type="button" class="btn btn-outline btn-back-full" style="margin-bottom:14px" onclick="closeKeuSub()">${icon('arrowLeft', 15)}<span>Kembali ke Menu Keuangan</span></button>`;
   const sub = state.keuSub;
   const cacheKey = sub === 'mutasi' ? `mutasi:${state.keuAkun}` : (sub === 'riwayat' ? 'tagihan' : sub);
   const data = state.keuData[cacheKey];
@@ -1856,7 +1962,8 @@ function renderWaliAkun() {
   const chAkun = activeChild();
   const kepAkun = state.keuData['kepulangan'] || null;
   const errAkun = state.keuData['err:kepulangan'];
-  const suratAkun = !chAkun ? ''
+  const suratAkun = !featureOn('keu_kepulangan') ? `<p class="muted" style="font-size:13px;margin:0">Surat kesanggupan sedang tidak aktif.</p>`
+    : !chAkun ? ''
     : errAkun ? `<p class="muted" style="font-size:13px;margin:0">Surat kesanggupan gagal dimuat &mdash; buka tab Keuangan lalu muat ulang.</p>`
     : !kepAkun ? `<p class="muted" style="font-size:13px;margin:0">Memuat surat kesanggupan…</p>`
     : (suratKesanggupanHtml(kepAkun) || `<p class="muted" style="font-size:13px;margin:0">Belum ada surat kesanggupan untuk ${esc(chAkun.nama_santri)}.</p>`);
@@ -1897,6 +2004,60 @@ function renderWaliAkun() {
     </div>
   `;
 }
+
+/* Panel toggle fitur frontend wali: perubahan langsung tersimpan per
+   sakelar (PUT admin_settings {features:{...}}) dan langsung berlaku —
+   wali melihatnya setelah memuat ulang aplikasi (tombol refresh di topbar
+   juga menyegarkan daftar fitur), pratinjau admin pun mengikuti aturan
+   yang sama. Sakelar anak dimatikan (disabled) bila modul induknya mati;
+   nilai anaknya sendiri tidak berubah, jadi saat induk dihidupkan lagi
+   anak kembali seperti sebelumnya. */
+function renderSettingsFeaturesCard() {
+  const groups = ['Modul Utama', 'Beranda', 'Menu Tahfidz', 'Menu Keuangan'];
+  const groupHtml = groups.map((g) => {
+    const rows = WALI_FEATURES.filter((f) => f.group === g).map((f) => {
+      const parentOff = f.parent ? !featureRawOn(f.parent) : false;
+      const checked = featureRawOn(f.k);
+      return `
+        <div class="feat-row ${parentOff ? 'feat-row-off' : ''}">
+          <div class="feat-txt">
+            <strong>${esc(f.label)}</strong>
+            ${f.desc ? `<span>${esc(f.desc)}</span>` : ''}
+            ${parentOff ? `<span class="feat-parent-note">Ikut ${esc(WALI_FEATURE_LABEL[f.parent] || 'modul induk')} yang sedang nonaktif</span>` : ''}
+          </div>
+          <label class="switch">
+            <input type="checkbox" data-feat="${escAttr(f.k)}" aria-label="${escAttr(f.label)}" ${checked ? 'checked' : ''} ${parentOff ? 'disabled' : ''} onchange="toggleWaliFeature('${escAttr(f.k)}', this.checked, this)" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>`;
+    }).join('');
+    return `<div class="feat-group"><h3 class="feat-group-title">${esc(g)}</h3>${rows}</div>`;
+  }).join('');
+  return `
+    <div class="card card-akun">
+      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('layers', 16)}</span><span>Fitur yang Tampil di Frontend Wali</span></h2></div>
+      <p class="muted" style="font-size:13px;margin:0 0 6px">Aktifkan atau nonaktifkan menu &amp; seksi yang dilihat wali. Perubahan langsung tersimpan dan berlaku begitu wali memuat ulang aplikasi. Fitur yang dimatikan juga <strong>ditolak servernya</strong> untuk akun wali — bukan sekadar disembunyikan. Tab <strong>Beranda</strong> dan <strong>Akun</strong> selalu tampil agar wali tidak terkunci dari aplikasi.</p>
+      ${groupHtml}
+    </div>`;
+}
+
+window.toggleWaliFeature = async (key, on, input) => {
+  if (!on && (key === 'tahfidz' || key === 'keuangan')) {
+    if (!confirm(`Nonaktifkan seluruh modul ${WALI_FEATURE_LABEL[key]} di frontend wali? Semua menu turunannya ikut hilang dan API-nya ditolak untuk wali.`)) {
+      if (input) input.checked = true;
+      return;
+    }
+  }
+  try {
+    const res = await apiFetch('admin_settings', { method: 'PUT', body: { features: { [key]: on } } });
+    syncFeaturesFrom(res);
+    toast(on ? `${WALI_FEATURE_LABEL[key]} diaktifkan di frontend wali.` : `${WALI_FEATURE_LABEL[key]} dinonaktifkan di frontend wali.`, 'ok');
+    render();
+  } catch (err) {
+    toast(err.message, 'bad');
+    if (input) input.checked = !on;
+  }
+};
 
 function renderAdmin() {
   const subTabs = `
@@ -2050,6 +2211,7 @@ function renderAdmin() {
           <button class="btn" type="submit">Simpan Pengaturan</button>
         </form>
       </div>
+      ${renderSettingsFeaturesCard()}
       <div class="card card-akun">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('image', 16)}</span><span>Logo &amp; Ikon Aplikasi</span></h2></div>
         <div class="logo-row">
@@ -2102,7 +2264,7 @@ function renderBottomNav() {
     ['tahfidz', 'book', 'Tahfidz'],
     ['keuangan', 'landmark', 'Keuangan'],
     ['akun', 'user', 'Akun'],
-  ];
+  ].filter(([id]) => id === 'tahfidz' ? featureOn('tahfidz') : id === 'keuangan' ? featureOn('keuangan') : true);
   return `
     <nav class="bottom-nav" aria-label="Navigasi utama">
       ${items.map(([id, icoName, lbl]) => `
@@ -2251,6 +2413,7 @@ function bindAppEvents() {
           },
         });
         state.settings = res.settings;
+        state.features = res.features || state.features;
         toast('Pengaturan disimpan.', 'ok');
         render();
       } catch (err) {
@@ -2520,6 +2683,8 @@ window.resetLogo = async () => {
 
 window.switchWaliTab = (tab) => {
   if (state.user?.role === 'admin' && state.previewChild) return;
+  if (tab === 'tahfidz' && !featureOn('tahfidz')) return featureOffToast('tahfidz');
+  if (tab === 'keuangan' && !featureOn('keuangan')) return featureOffToast('keuangan');
   state.tab = tab;
   // Menu Tahfidz/Keuangan di navigasi bawah adalah tombol ke daftar submenu:
   // selalu mendarat di grid submenu (bukan isi submenu yang terakhir dibuka).
@@ -2538,6 +2703,7 @@ window.switchWaliTab = (tab) => {
 };
 
 window.setTahfidzSub = (sub) => {
+  if (!tahfidzSubEnabled(sub)) return featureOffToast(TAHFIDZ_PORTAL_FEAT[sub] || 'tahfidz');
   state.tahfidzSub = sub;
   state.tahfidzOpen = true; // klik tile -> masuk ke isinya, grid submenu hilang
   render();
@@ -2551,6 +2717,7 @@ window.closeTahfidzSub = () => {
 };
 
 window.goTahfidzSub = (sub) => {
+  if (!tahfidzSubEnabled(sub)) return featureOffToast(TAHFIDZ_PORTAL_FEAT[sub] || 'tahfidz');
   state.tahfidzSub = sub;
   state.tahfidzOpen = true;
   if (state.user?.role === 'admin' && state.previewChild) { render(); return; }
@@ -2567,6 +2734,10 @@ window.closeKeuSub = () => {
 };
 
 window.goKeuanganSub = (sub, akun = '') => {
+  if (!keuanganSubEnabled(sub, akun || undefined)) {
+    const keyBySub = { tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', kepulangan: 'keu_kepulangan', mutasi: ({ 'uang-saku': 'keu_mutasi_uang_saku', 'tabungan': 'keu_mutasi_tabungan', 'tagihan-lain': 'keu_mutasi_tagihan_lain' })[akun || state.keuAkun] || 'keu_mutasi_uang_saku' };
+    return featureOffToast(keyBySub[sub] || 'keuangan');
+  }
   state.keuSub = sub;
   state.keuOpen = true; // klik tile -> masuk ke isinya, grid submenu hilang
   if (akun) state.keuAkun = akun;
@@ -2602,8 +2773,14 @@ window.resetAppCache = async () => {
   u.searchParams.set('_v', String(Date.now()));
   setTimeout(() => location.replace(u.toString()), 350);
 };
-window.setKeuSub = (sub) => { state.keuSub = sub; state.keuOpen = true; render(); loadKeuangan(sub); };
-window.setKeuAkun = (akun) => { state.keuAkun = akun; state.keuOpen = true; render(); loadKeuangan('mutasi'); };
+window.setKeuSub = (sub) => {
+  if (!keuanganSubEnabled(sub)) return featureOffToast({ tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', kepulangan: 'keu_kepulangan' }[sub] || 'keuangan');
+  state.keuSub = sub; state.keuOpen = true; render(); loadKeuangan(sub);
+};
+window.setKeuAkun = (akun) => {
+  if (!keuanganSubEnabled('mutasi', akun)) return featureOffToast(({ 'uang-saku': 'keu_mutasi_uang_saku', 'tabungan': 'keu_mutasi_tabungan', 'tagihan-lain': 'keu_mutasi_tagihan_lain' })[akun] || 'keu_mutasi_uang_saku');
+  state.keuAkun = akun; state.keuOpen = true; render(); loadKeuangan('mutasi');
+};
 window.changeKeuYear = (yr) => { state.keuTahun = yr; state.keuData = {}; loadKeuangan(); };
 window.selectChild = selectChild;
 
@@ -2614,13 +2791,26 @@ window.refreshCurrent = () => {
     else if (state.tab === 'preview') { loadOverview(); loadTahfidz(); loadKeuangan(); }
     return;
   }
-  state.overviewData = null;
-  state.tahfidzData = null;
-  state.keuData = {};
-  if (state.tab === 'beranda') loadOverview();
-  else if (state.tab === 'tahfidz') loadTahfidz();
-  else if (state.tab === 'keuangan') loadKeuangan();
-  else if (state.tab === 'akun') loadKeuangan('kepulangan');
+  // Segarkan dulu daftar fitur dari server: toggle admin yang baru diubah
+  // langsung berlaku lewat tombol refresh ini, tanpa harus login ulang.
+  const muatUlang = () => {
+    state.overviewData = null;
+    state.tahfidzData = null;
+    state.keuData = {};
+    render();
+    if (state.tab === 'beranda') loadOverview();
+    else if (state.tab === 'tahfidz') loadTahfidz();
+    else if (state.tab === 'keuangan') loadKeuangan();
+    else if (state.tab === 'akun') loadKeuangan('kepulangan');
+  };
+  apiFetch('me').then((me) => {
+    state.user = me.user;
+    state.settings = me.settings || state.settings;
+    state.features = me.features || state.features;
+    if (state.tab === 'tahfidz' && !featureOn('tahfidz')) state.tab = 'beranda';
+    if (state.tab === 'keuangan' && !featureOn('keuangan')) state.tab = 'beranda';
+    muatUlang();
+  }).catch(muatUlang);
 };
 
 window.switchAdminTab = (t) => {

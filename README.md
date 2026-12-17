@@ -22,3 +22,10 @@ Satu aplikasi web/PWA untuk wali santri agar dapat memantau **Tahfidz** (`tahfid
    - `/root/tahfidz/api/.env` (`PORTAL_WALI_KEY=...`, atau file `/root/tahfidz/api/.portal_key`)
    - Di server Keuangan, salah satu: **Pengaturan → 🔗 Kunci Portal Wali** (isi kunci yang sama), file `/root/Keuangan/data/.portal_key` (isi teks kuncinya saja), file `/root/Keuangan/.env` berisi `PORTAL_WALI_KEY=...`, atau env server `PORTAL_WALI_KEY`. Perhatian: `getenv()` tidak membaca file `.env` — aplikasi Keuangan membaca baris `PORTAL_WALI_KEY` dari `.env` di foldernya sendiri, jadi menaruhnya di `.env` folder Keuangan aman; menaruhnya hanya di `.env` folder lain tidak terbaca.
 4. Login sebagai admin di Portal Wali (`ADMIN_USERNAME` / `ADMIN_PASSWORD` dari `api/.env`), lalu buka tab **Sinkronisasi Santri** untuk mencocokkan santri dari Tahfidzku & Keuangan berdasarkan **NIS** dan membuat akun wali otomatis.
+
+## Toggle Fitur Frontend Wali (Admin)
+Di tab **Pengaturan → Fitur yang Tampil di Frontend Wali**, admin bisa mengaktifkan/nonaktifkan per fitur: modul Tahfidz & Keuangan, seksi Beranda (saldo, tagihan bulan berjalan, ringkasan Tahfidz), 11 submenu Tahfidz, dan 6 menu Keuangan (termasuk per akun Mutasi dan Kartu Kepulangan). Katalog resminya `waliFeatureCatalog()` di `api/db.php` (cerminnya `WALI_FEATURES` di `assets/js/app.js`), tersimpan sebagai `feat_<kunci>` = `1`/`0` di `app_settings` (default semua aktif).
+
+- Fitur mati **disembunyikan di UI dan ditolak di API** untuk akun wali (`403 feature_disabled`, bukan logout); submenu Tahfidz yang mati ikut dicabut datanya dari payload, dan penulisan rencana/angsuran kepulangan ikut ditolak.
+- Fitur anak mengikuti modul induknya (mis. semua menu Keuangan mati bila modul Keuangan mati). Tab **Beranda** dan **Akun** sengaja tidak bisa dimatikan agar wali tidak terkunci dari aplikasi.
+- Perubahan langsung berlaku: wali melihatnya setelah memuat ulang aplikasi (tombol refresh di topbar menyegarkan daftar fitur dari `me`), dan pratinjau admin mengikuti aturan yang sama. Akun admin selalu lolos di API agar pratinjau tetap bisa memuat data.

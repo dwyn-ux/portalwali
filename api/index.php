@@ -45,6 +45,7 @@ try {
                 'logo' => $settings['logo'] ?? '',
                 'logo_v' => $settings['logo_v'] ?? '',
                 'logo_icons' => $settings['logo_icons'] ?? '',
+                'features' => waliFeatureMap($settings),
             ]);
             break;
 
@@ -118,21 +119,25 @@ try {
             }
 
             $children = $u['role'] === 'wali' ? getWaliChildren($u['id']) : [];
+            $loginSettings = getAppSettings();
             send([
                 'token' => makeToken($u),
                 'user' => publicUser($u),
                 'children' => $children,
-                'settings' => getAppSettings(),
+                'settings' => $loginSettings,
+                'features' => waliFeatureMap($loginSettings),
             ]);
             break;
 
         case 'me':
             $u = requireAuth();
             $children = $u['role'] === 'wali' ? getWaliChildren($u['id']) : [];
+            $meSettings = getAppSettings();
             $res = [
                 'user' => publicUser($u),
                 'children' => $children,
-                'settings' => getAppSettings(),
+                'settings' => $meSettings,
+                'features' => waliFeatureMap($meSettings),
             ];
             if ($u['role'] === 'admin') {
                 $defaultAdminPass = cfg('ADMIN_PASSWORD', 'admin123');
@@ -217,6 +222,11 @@ try {
         case 'keu_image':
             $tk = (string)($_GET['tk'] ?? '');
             if ($tk === '' || !verifyToken($tk)) err('Sesi tidak valid.', 401, 'session_expired');
+            // Gambar profil hanya dipakai Kartu Kepulangan: ikut dimatikan bersamanya.
+            $imgPayload = verifyToken($tk);
+            if ($imgPayload && ($imgPayload['role'] ?? '') === 'wali') {
+                guardWaliFeature(['role' => 'wali'], 'keu_kepulangan');
+            }
             $path = str_replace('\\', '/', trim((string)($_GET['path'] ?? '')));
             if (!preg_match('#^assets/img/[A-Za-z0-9._-]+$#', $path)
                 || !preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $path)) {
@@ -258,9 +268,25 @@ try {
         case 'overview':
             $u = requireAuth();
             $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
-            $tahfidzRes = fetchTahfidzWaliData($child);
+            /* Overview hanya untuk Beranda: modul/seksi yang dimatikan admin
+               tidak diambil sama sekali dari upstream untuk akun wali. */
+            $ovSettings = getAppSettings();
+            $isWali = ($u['role'] ?? '') === 'wali';
+            $ovTahfidzOn = !$isWali || waliFeatureOn($ovSettings, 'beranda_ringkasan_tahfidz');
+            $ovKeuOn = !$isWali || waliFeatureOn($ovSettings, 'keuangan');
+            $tahfidzRes = $ovTahfidzOn
+                ? fetchTahfidzWaliData($child)
+                : ['ok' => false, 'error' => 'Ringkasan Tahfidz sedang tidak aktif.'];
             $tahun = trim((string)($_GET['tahun'] ?? ''));
-            $keuRes = fetchKeuanganWali($child, 'ringkas', $tahun !== '' ? ['tahun' => $tahun] : []);
+            $keuRes = $ovKeuOn
+                ? fetchKeuanganWali($child, 'ringkas', $tahun !== '' ? ['tahun' => $tahun] : [])
+                : ['ok' => false, 'error' => 'Keuangan sedang tidak aktif.'];
+            if ($isWali && $ovKeuOn && !empty($keuRes['ok']) && is_array($keuRes['data'] ?? null)) {
+                if (!waliFeatureOn($ovSettings, 'beranda_saldo')) unset($keuRes['data']['saldo']);
+                if (!waliFeatureOn($ovSettings, 'beranda_tagihan')) {
+                    unset($keuRes['data']['tagihan_bulan'], $keuRes['data']['tunggakan']);
+                }
+            }
             send([
                 'child' => $child,
                 'tahfidz' => $tahfidzRes,
@@ -270,21 +296,67 @@ try {
 
         case 'tahfidz':
             $u = requireAuth();
+            guardWaliFeature($u, 'tahfidz');
             $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
             $res = fetchTahfidzWaliData($child);
             if (!$res['ok']) err($res['error'] ?? 'Gagal memuat data tahfidz.', safeUpstreamStatus($res));
+            $thData = $res['data'];
+            /* Submenu yang dimatikan admin ikut dicabut dari payload untuk
+               wali (array-nya dikosongkan), bukan cuma disembunyikan tile-nya.
+               Blok Hafalan murni turunan ziyadah+mutqin — tidak ada array
+               sendiri untuk dicabut; tile-nya yang disembunyikan frontend. */
+            if (($u['role'] ?? '') === 'wali' && is_array($thData)) {
+                $thSettings = getAppSettings();
+                $stripMap = [
+                    'tahfidz_ziyadah' => ['ziyadahHafalan'],
+                    'tahfidz_bacaan' => ['ziyadahBacaan'],
+                    'tahfidz_tahsin' => ['tahsin'],
+                    'tahfidz_mutqin' => ['mutqin'],
+                    'tahfidz_murojaah' => ['murojaah'],
+                    'tahfidz_kehadiran' => ['kehadiran'],
+                    'tahfidz_talim' => ['jurnalTalim'],
+                    'tahfidz_raport' => ['raport'],
+                    'tahfidz_catatan' => ['catatan'],
+                    'tahfidz_profil' => ['santri', 'halaqah', 'ustadz'],
+                ];
+                foreach ($stripMap as $featKey => $dataKeys) {
+                    if (waliFeatureOn($thSettings, $featKey)) continue;
+                    foreach ($dataKeys as $dataKey) $thData[$dataKey] = ($dataKey === 'santri') ? new stdClass() : [];
+                }
+            }
             send([
                 'child' => $child,
-                'tahfidz' => $res['data'],
+                'tahfidz' => $thData,
             ]);
             break;
 
         case 'keuangan':
             $u = requireAuth();
+            guardWaliFeature($u, 'keuangan');
             $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
             $sub = (string)($_GET['sub'] ?? 'ringkas');
             $allowedSub = ['ringkas', 'tagihan', 'mutasi', 'kepulangan', 'tahun'];
             if (!in_array($sub, $allowedSub, true)) err('Sub-endpoint keuangan tidak dikenal.', 400);
+            /* Per-menu: mutasi dicek per akun; tagihan dibuka bila Biaya
+               Tagihan ATAU Riwayat Pembayaran aktif (riwayat membaca daftar
+               yang sama); ringkas/tahun cukup modul Keuangan. */
+            if (($u['role'] ?? '') === 'wali') {
+                $keuSettings = getAppSettings();
+                if ($sub === 'kepulangan') {
+                    guardWaliFeature($u, 'keu_kepulangan');
+                } elseif ($sub === 'tagihan') {
+                    if (!waliFeatureOn($keuSettings, 'keu_tagihan') && !waliFeatureOn($keuSettings, 'keu_riwayat')) {
+                        guardWaliFeature($u, 'keu_tagihan');
+                    }
+                } elseif ($sub === 'mutasi') {
+                    $akunFeat = [
+                        'uang-saku' => 'keu_mutasi_uang_saku',
+                        'tabungan' => 'keu_mutasi_tabungan',
+                        'tagihan-lain' => 'keu_mutasi_tagihan_lain',
+                    ][(string)($_GET['akun'] ?? 'uang-saku')] ?? 'keu_mutasi_uang_saku';
+                    guardWaliFeature($u, $akunFeat);
+                }
+            }
 
             $query = [];
             foreach (['tahun', 'periode', 'status', 'akun', 'dari', 'sampai', 'arah'] as $k) {
@@ -301,6 +373,7 @@ try {
         case 'keuangan_kepulangan':
             if ($method !== 'POST') err('Method not allowed', 405);
             $u = requireAuth();
+            guardWaliFeature($u, 'keu_kepulangan');
             $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
             $b = body();
             $tahun = trim((string)($_GET['tahun'] ?? ''));
@@ -316,15 +389,27 @@ try {
         case 'admin_settings':
             requireAdmin();
             if ($method === 'GET') {
-                send(['settings' => getAppSettings()]);
+                $getSettings = getAppSettings();
+                send(['settings' => $getSettings, 'features' => waliFeatureMap($getSettings)]);
             }
             if ($method === 'PUT' || $method === 'POST') {
                 $b = body();
                 $allowed = [];
                 if (isset($b['nama_pesantren'])) $allowed['nama_pesantren'] = (string)$b['nama_pesantren'];
                 if (isset($b['subjudul'])) $allowed['subjudul'] = (string)$b['subjudul'];
+                /* Toggle fitur frontend wali: hanya kunci katalog yang diterima,
+                   nilai selain "mati" dianggap aktif. */
+                if (isset($b['features']) && is_array($b['features'])) {
+                    $catalog = waliFeatureCatalog();
+                    foreach ($b['features'] as $featKey => $featVal) {
+                        if (!isset($catalog[(string)$featKey])) continue;
+                        $off = $featVal === false || $featVal === 0 || $featVal === '0' || $featVal === 'off';
+                        $allowed['feat_' . $featKey] = $off ? '0' : '1';
+                    }
+                }
                 saveAppSettings($allowed);
-                send(['ok' => true, 'settings' => getAppSettings()]);
+                $savedSettings = getAppSettings();
+                send(['ok' => true, 'settings' => $savedSettings, 'features' => waliFeatureMap($savedSettings)]);
             }
             err('Method not allowed', 405);
             break;
