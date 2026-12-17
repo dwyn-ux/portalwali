@@ -65,6 +65,77 @@ function initSchema(PDO $pdo): void {
     seedInitialData($pdo);
 }
 
+/* Katalog fitur frontend wali yang bisa diaktifkan/nonaktifkan admin
+   (tab Pengaturan). Kunci dipakai apa adanya di frontend (state.features)
+   dan di sini; tersimpan di app_settings sebagai feat_<kunci> = '1'/'0'.
+   'parent' = fitur induk: fitur anak hanya efektif bila induknya aktif.
+   Tab Beranda & Akun sengaja TIDAK ada di katalog — keduanya jalan keluar
+   minimum agar wali tidak terkunci dari aplikasi saat semua fitur mati. */
+function waliFeatureCatalog(): array {
+    return [
+        'tahfidz' => ['label' => 'Tab & Menu Tahfidz', 'group' => 'Modul Utama'],
+        'keuangan' => ['label' => 'Tab & Menu Keuangan', 'group' => 'Modul Utama'],
+        'beranda_saldo' => ['label' => 'Saldo di Beranda', 'desc' => 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', 'group' => 'Beranda', 'parent' => 'keuangan'],
+        'beranda_tagihan' => ['label' => 'Tagihan Bulan Berjalan di Beranda', 'desc' => 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', 'group' => 'Beranda', 'parent' => 'keuangan'],
+        'beranda_ringkasan_tahfidz' => ['label' => 'Ringkasan Tahfidz di Beranda', 'group' => 'Beranda', 'parent' => 'tahfidz'],
+        'tahfidz_blok' => ['label' => 'Blok Hafalan', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_ziyadah' => ['label' => 'Ziyadah Hafalan', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_bacaan' => ['label' => 'Ziyadah Bacaan', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_tahsin' => ['label' => 'Tahsin', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_mutqin' => ['label' => "Tasmi' 1 Juz (Mutqin)", 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_murojaah' => ['label' => 'Murojaah Harian', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_kehadiran' => ['label' => 'Kehadiran', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_talim' => ['label' => 'Jurnal Talim', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_raport' => ['label' => 'Raport', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_catatan' => ['label' => 'Catatan Ustadz', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'tahfidz_profil' => ['label' => 'Profil Santri', 'desc' => 'Data diri santri, halaqah & ustadz pengampu di menu Tahfidz', 'group' => 'Menu Tahfidz', 'parent' => 'tahfidz'],
+        'keu_tagihan' => ['label' => 'Biaya Tagihan', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_mutasi_uang_saku' => ['label' => 'Mutasi Uang Saku', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_mutasi_tabungan' => ['label' => 'Mutasi Tabungan', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_mutasi_tagihan_lain' => ['label' => 'Mutasi Tagihan Lain', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_riwayat' => ['label' => 'Riwayat Pembayaran', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_kepulangan' => ['label' => 'Kartu Kepulangan', 'desc' => 'Termasuk rencana bayar & angsuran kepulangan', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+    ];
+}
+
+/* Nilai mentah satu fitur: kunci belum ada di DB (instalasi lama) = aktif. */
+function waliFeatureRawOn(array $settings, string $key): bool {
+    $v = $settings['feat_' . $key] ?? null;
+    return $v === null ? true : ((string)$v === '1');
+}
+
+/* Efektif: fitur aktif dan semua induknya aktif. */
+function waliFeatureOn(array $settings, string $key): bool {
+    $catalog = waliFeatureCatalog();
+    $seen = [];
+    $cur = $key;
+    while ($cur !== null && isset($catalog[$cur]) && !isset($seen[$cur])) {
+        $seen[$cur] = true;
+        if (!waliFeatureRawOn($settings, $cur)) return false;
+        $cur = $catalog[$cur]['parent'] ?? null;
+    }
+    return true;
+}
+
+/* Peta kunci => bool efektif, dikirim ke frontend sebagai settings.features. */
+function waliFeatureMap(array $settings): array {
+    $out = [];
+    foreach (array_keys(waliFeatureCatalog()) as $k) $out[$k] = waliFeatureOn($settings, $k);
+    return $out;
+}
+
+/* Tolak pemanggilan API oleh wali untuk fitur yang dinonaktifkan admin.
+   Admin lolos agar pratinjau tetap bisa memuat data (tampilannya di
+   frontend tetap mengikuti toggle, sama persis dengan yang dilihat wali).
+   Kode 'feature_disabled' bukan session_expired: frontend tidak logout. */
+function guardWaliFeature(array $user, string $key): void {
+    if (($user['role'] ?? '') !== 'wali') return;
+    if (waliFeatureOn(getAppSettings(), $key)) return;
+    $catalog = waliFeatureCatalog();
+    $label = $catalog[$key]['label'] ?? $key;
+    err("Fitur {$label} sedang tidak aktif. Silakan hubungi admin pondok bila membutuhkan data ini.", 403, 'feature_disabled');
+}
+
 function seedInitialData(PDO $pdo): void {
     $adminCount = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
     if ($adminCount === 0) {
@@ -88,6 +159,10 @@ function seedInitialData(PDO $pdo): void {
         'nama_pesantren' => 'Pondok Pesantren Ash-Shiddiq',
         'subjudul' => 'Portal Wali Santri Terpadu',
     ];
+    // Semua fitur wali default aktif; INSERT OR IGNORE tidak menimpa pilihan admin.
+    foreach (array_keys(waliFeatureCatalog()) as $featKey) {
+        $defaults['feat_' . $featKey] = '1';
+    }
     $stmt = $pdo->prepare('INSERT OR IGNORE INTO app_settings (k, v) VALUES (?, ?)');
     foreach ($defaults as $k => $v) {
         $stmt->execute([$k, $v]);
