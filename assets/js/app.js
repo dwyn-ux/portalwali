@@ -1884,7 +1884,7 @@ function renderWaliKeuangan() {
               <div class="list-meta">${fmtDate(p.tanggal)} &middot; ${esc(p.metode || p.jenis || 'Tunai')}${p.no_bkm ? ' &middot; ' + esc(p.no_bkm) : ''}</div>
             </div>
             <div class="list-right">
-              <div style="font-weight:700;color:var(--success)">${rp(p.nominal)}</div>
+              <div style="font-weight:700;color:var(--success)">${rp(p.jumlah ?? p.nominal)}</div>
             </div>
           </div>`).join('') : renderEmpty('check', 'Belum ada riwayat pembayaran', 'Pembayaran yang telah diverifikasi bendahara akan tampil di sini.')}
       </div>`;
