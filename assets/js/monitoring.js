@@ -1,0 +1,596 @@
+/* ============================================================
+   Modul Monitoring Santri — frontend (wali: mutabaah; admin: kelola)
+   Dimuat setelah app.js. Memakai state, apiFetch, esc, icon, toast,
+   openDialog, renderEmpty, render dari app.js.
+   ============================================================ */
+
+state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null };
+
+const MON_KAT_LABEL = {
+  ibadah_wajib: 'Ibadah Wajib', ibadah_sunnah: 'Ibadah Sunnah', tahfidz: "Tahfidz Al-Qur'an",
+  akhlak: 'Akhlak', kemandirian: 'Kemandirian', literasi: 'Literasi', kegiatan_khusus: 'Kegiatan Khusus',
+};
+const MON_JENIS_LABEL = { checkbox: 'Ya/Tidak', number: 'Angka', text: 'Catatan', select: 'Pilihan', photo: 'Foto', video: 'Video', target: 'Target' };
+const MON_STATUS_LABEL = { dikirim: 'Sudah dikirim', menunggu_verifikasi: 'Menunggu verifikasi', terverifikasi: 'Terverifikasi', perlu_perbaikan: 'Perlu perbaikan' };
+const MON_PROG_STATUS = { draft: 'Draft', aktif: 'Aktif', selesai: 'Selesai', arsip: 'Arsip' };
+
+function monToday() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function monShift(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+}
+function monOpts(map, sel) {
+  return Object.entries(map).map(([k, v]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
+}
+
+/* ================= WALI ================= */
+async function loadMonMy() {
+  const child = activeChild();
+  if (!child) return;
+  state.mon.loadingMy = true;
+  render();
+  try {
+    const res = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal || monToday() } });
+    state.mon.my = res;
+    state.mon.tanggal = res.tanggal;
+  } catch (e) {
+    state.mon.my = { error: e.message };
+  }
+  state.mon.loadingMy = false;
+  render();
+}
+
+function renderWaliMonitoring() {
+  const m = state.mon;
+  if (m.loadingMy && !m.my) return `<div class="card">${renderEmpty('clock', 'Memuat mutabaah', 'Mohon tunggu sebentar.')}</div>`;
+  if (!m.my) return `<div class="card">${renderEmpty('target', 'Monitoring Santri', 'Belum ada data.')}</div>`;
+  if (m.my.error) return `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(m.my.error)}</span></div>`;
+  const my = m.my;
+  const today = my.hari_ini;
+  const minDate = monShift(today, -my.batas_mundur_hari);
+  const canEdit = my.tanggal <= today && my.tanggal >= minDate;
+  const nav = `
+    <div class="card">
+      <div class="row-between">
+        <button class="btn btn-sm btn-outline" ${my.tanggal <= minDate ? 'disabled' : ''} onclick="monGoto('${monShift(my.tanggal, -1)}')">${icon('arrowLeft', 14)}</button>
+        <div style="text-align:center"><strong>${esc(my.tanggal === today ? 'Hari ini' : my.tanggal)}</strong><div class="muted" style="font-size:12px">${esc(my.child.nama_santri)} · ${esc(my.tanggal)}</div></div>
+        <button class="btn btn-sm btn-outline" ${my.tanggal >= today ? 'disabled' : ''} onclick="monGoto('${monShift(my.tanggal, 1)}')">${icon('arrowRight', 14)}</button>
+      </div>
+      ${canEdit ? '' : `<p class="muted" style="font-size:12px;margin:8px 0 0">Tanggal ini hanya bisa dilihat. Pengisian dibatasi ${my.batas_mundur_hari} hari ke belakang.</p>`}
+    </div>`;
+  if (!my.programs.length) {
+    return nav + `<div class="card">${renderEmpty('calendarCheck', 'Belum ada program aktif', 'Belum ada program monitoring yang diikuti anak ini pada tanggal tersebut.')}</div>`;
+  }
+  return nav + my.programs.map((p) => `
+    <div class="card">
+      <div class="row-between"><h3 style="margin:0;font-size:16px">${esc(p.nama)}</h3><span class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</span></div>
+      <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib selesai</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
+      <div style="margin-bottom:10px"><button class="btn btn-sm btn-outline" onclick="monCertWali('${esc(p.id)}')">${icon('fileText', 14)}<span>Sertifikat</span></button></div>
+      ${p.tugas.length ? p.tugas.map((t) => monTaskHtml(t, canEdit)).join('') : renderEmpty('clock', 'Belum ada tugas', 'Tidak ada tugas berlaku pada tanggal ini.')}
+    </div>`).join('');
+}
+
+function monTaskHtml(t, canEdit) {
+  const id = 'mt_' + t.program_task_id;
+  const done = t.logs.length > 0;
+  const logs = t.logs.map((l) => {
+    let v = '';
+    if (t.jenis_input === 'checkbox') v = l.nilai_bool ? 'Ya' : 'Tidak';
+    else if (l.nilai_angka !== null) v = `${l.nilai_angka} ${t.satuan || ''}`;
+    else if (l.nilai_pilihan) v = l.nilai_pilihan;
+    else v = l.nilai_teks || '';
+    return `<div class="muted" style="font-size:12px">${icon('check', 12)} ${esc(v)} · ${esc(MON_STATUS_LABEL[l.status] || l.status)}</div>`;
+  }).join('');
+  const saveBtn = (jsn) => `<button type="button" class="btn btn-sm${done ? ' btn-outline' : ''}"${done ? ' disabled' : ''} onclick="monSubmit('${esc(t.program_task_id)}','${jsn}','${id}')">${done ? icon('check', 14) + '<span>Tersimpan</span>' : '<span>Simpan</span>'}</button>`;
+  let input = '';
+  if (canEdit) {
+    if (t.jenis_input === 'checkbox') {
+      const cur = t.logs[0] && t.logs[0].nilai_bool ? 1 : 0;
+      input = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${id}" ${cur ? 'checked' : ''} onchange="monSubmit('${esc(t.program_task_id)}','checkbox','${id}')" /> <span>Sudah dikerjakan</span></label>`;
+    } else if (t.jenis_input === 'number' || t.jenis_input === 'target') {
+      input = `<div style="display:flex;gap:6px"><input class="input" id="${id}" type="number" min="0" step="any" placeholder="${t.target !== null ? 'Target ' + t.target : 'Jumlah'}${t.satuan ? ' ' + esc(t.satuan) : ''}" value="${t.logs[0] && t.logs[0].nilai_angka !== null ? esc(t.logs[0].nilai_angka) : ''}" oninput="monDirty(this)" />${saveBtn('number')}</div>`;
+    } else if (t.jenis_input === 'text') {
+      input = `<div style="display:flex;gap:6px"><textarea class="input" id="${id}" rows="2" maxlength="2000" placeholder="Tulis catatan" oninput="monDirty(this)">${t.logs[0] ? esc(t.logs[0].nilai_teks || '') : ''}</textarea>${saveBtn('text')}</div>`;
+    } else if (t.jenis_input === 'select') {
+      input = `<div style="display:flex;gap:6px"><select class="input" id="${id}" onchange="monDirty(this)">${t.opsi.map((o) => `<option value="${esc(o)}" ${t.logs[0] && t.logs[0].nilai_pilihan === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>${saveBtn('select')}</div>`;
+    } else if (t.jenis_input === 'photo' || t.jenis_input === 'video') {
+      // Tugas foto/video: tidak butuh nilai; bukti diupload lewat mon_evidence
+      // ke log hari ini (log dibuat dulu dengan mon_submit tanpa nilai).
+      const log0 = t.logs[0];
+      const accept = t.jenis_input === 'photo' ? 'image/png,image/jpeg,image/webp' : 'video/mp4,video/webm';
+      if (log0) {
+        input = `<div style="display:flex;gap:6px;align-items:center"><input type="file" id="${id}" accept="${accept}" onchange="monUploadEvidence('${esc(t.program_task_id)}','${esc(log0.id)}','${id}')" /><span class="muted" style="font-size:12px">Unggah bukti</span></div>`;
+      } else {
+        input = `<div style="display:flex;gap:6px;align-items:center"><button type="button" class="btn btn-sm" onclick="monSubmitFoto('${esc(t.program_task_id)}')">Kirim</button><span class="muted" style="font-size:12px">Kirim tugas untuk membuat log, lalu unggah bukti.</span></div>`;
+      }
+    } else {
+      input = `<div class="muted" style="font-size:12px">Unggah ${esc(MON_JENIS_LABEL[t.jenis_input])} belum tersedia.</div>`;
+    }
+  }
+  return `
+    <div style="border-top:1px solid var(--border,#e5e7eb);padding:10px 0">
+      <div class="row-between"><strong>${esc(t.nama)}${t.wajib ? '' : ' <span class="muted" style="font-weight:400">(opsional)</span>'}</strong><span class="muted" style="font-size:12px">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}${done ? ' · ✓' : ''}</span></div>
+      ${t.deskripsi ? `<div class="muted" style="font-size:12px">${esc(t.deskripsi)}</div>` : ''}
+      ${t.batas_waktu ? `<div class="muted" style="font-size:12px">Batas waktu ${esc(t.batas_waktu)}</div>` : ''}
+      <div style="margin-top:6px">${input}</div>
+      ${logs}
+    </div>`;
+}
+
+window.monGoto = (iso) => { state.mon.tanggal = iso; loadMonMy(); };
+
+/* Tugas foto/video tanpa nilai: kirim (buat log), lalu bukti diupload lewat mon_evidence. */
+window.monSubmitFoto = async (ptId) => {
+  const child = activeChild();
+  if (!child) return;
+  try {
+    await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: ptId, tanggal: state.mon.tanggal } });
+    toast('Tugas tersimpan.', 'ok');
+    const my = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
+    state.mon.my = my;
+    render();
+  } catch (e) { toast(e.message, 'bad'); }
+};
+
+/* Upload bukti foto/video ke log yang sudah ada (input file). */
+window.monUploadEvidence = async (ptId, logId, elId) => {
+  const el = document.getElementById(elId);
+  if (!el || !el.files || el.files.length === 0) return;
+  const fd = new FormData();
+  fd.append('log_id', logId);
+  fd.append('bukti', el.files[0]);
+  try {
+    await apiFetch('mon_evidence', { method: 'POST', body: fd });
+    toast('Bukti tersimpan.', 'ok');
+    const child = activeChild();
+    if (child) {
+      const my = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
+      state.mon.my = my;
+    }
+    render();
+  } catch (e) { toast(e.message, 'bad'); }
+};
+
+/* Input yang sudah tersimpan diedit lagi: tombol "Tersimpan" (disabled) aktif kembali jadi "Simpan". */
+window.monDirty = (el) => {
+  const wrap = el.closest('div');
+  const b = wrap ? wrap.querySelector('button') : null;
+  if (b && b.disabled) {
+    b.disabled = false;
+    b.classList.remove('btn-outline');
+    b.innerHTML = '<span>Simpan</span>';
+  }
+};
+
+window.monSubmit = async (ptId, jenis, elId) => {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const child = activeChild();
+  let nilai;
+  if (jenis === 'checkbox') nilai = el.checked;
+  else nilai = el.value;
+  try {
+    await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: ptId, tanggal: state.mon.tanggal, nilai } });
+    toast('Tersimpan.', 'ok');
+    const my = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
+    state.mon.my = my;
+    render();
+  } catch (e) {
+    toast(e.message, 'bad');
+    if (jenis === 'checkbox') el.checked = !el.checked;
+  }
+};
+
+/* ================= SERTIFIKAT (capaian >= 75% tugas wajib pada periode) ================= */
+function monCertHtml(c) {
+  return `<div class="mon-cert">
+    <div class="mon-cert-lembaga">${esc(c.nama_pesantren || 'Portal Wali Santri')}</div>
+    <h2>SERTIFIKAT</h2>
+    <div class="mon-cert-sub">Penyelesaian Program Monitoring Santri</div>
+    <p style="margin:0">Diberikan kepada:</p>
+    <div class="mon-cert-nama">${esc(c.santri.nama_santri)}</div>
+    <div class="muted">${esc(c.santri.kelas || '')}${c.santri.nis ? ' · NIS ' + esc(c.santri.nis) : ''}</div>
+    <p style="margin:14px 0 0">Atas penyelesaian program <strong>${esc(c.program.nama)}</strong><br/>periode ${esc(c.dari)} s/d ${esc(c.sampai)} dengan capaian <strong>${c.persen}%</strong> (${c.wajib_selesai}/${c.wajib_diharapkan} tugas wajib harian selesai).</p>
+    <div class="mon-cert-row"><span>Nomor: ${esc(c.nomor)}</span><span>Diterbitkan ${esc(c.tanggal_terbit)}</span></div>
+  </div>`;
+}
+
+function monCertDialog(c) {
+  if (!c.eligible) { toast(`Belum mencapai ${c.threshold}% (saat ini ${c.persen}%).`, 'bad'); return; }
+  state.mon.cert = c;
+  const d = openDialog({ title: 'Sertifikat Monitoring', bodyHtml: `
+    <div class="kk-wrap" id="monCertPreview">${monCertHtml(c)}</div>
+    <div class="kk-actions">
+      <button type="button" class="btn btn-outline" id="mc_close"><span>Tutup</span></button>
+      <button type="button" class="btn btn-outline" id="mc_jpg">${icon('download', 15)}<span>Unduh JPG</span></button>
+      <button type="button" class="btn" id="mc_print">${icon('fileText', 15)}<span>Cetak / PDF</span></button>
+    </div>` });
+  document.getElementById('mc_close').onclick = d.close;
+  document.getElementById('mc_jpg').onclick = (e) => monCertJpg(e.currentTarget);
+  document.getElementById('mc_print').onclick = () => monCertPrint();
+}
+
+window.monCertShow = async (pid, skey, dari, sampai) => {
+  try {
+    const c = await apiFetch('mon_certificate', { params: { program_id: pid, santri_key: skey, dari, sampai } });
+    monCertDialog(c);
+  } catch (e) { toast(e.message, 'bad'); }
+};
+
+window.monCertWali = async (pid) => {
+  const child = activeChild();
+  if (!child) return;
+  try {
+    const c = await apiFetch('mon_certificate', { params: { program_id: pid, child_id: child.id } });
+    monCertDialog(c);
+  } catch (e) { toast(e.message, 'bad'); }
+};
+
+window.monCertPrint = () => {
+  const c = state.mon.cert;
+  if (!c) return;
+  let root = document.getElementById('kkPrintRoot');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'kkPrintRoot';
+    document.body.appendChild(root);
+  }
+  root.innerHTML = monCertHtml(c);
+  let pageStyle = document.getElementById('kkPageStyle');
+  if (!pageStyle) {
+    pageStyle = document.createElement('style');
+    pageStyle.id = 'kkPageStyle';
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = '@page { size: A4 landscape; margin: 12mm; }';
+  const cleanup = () => { pageStyle.textContent = ''; };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 60000);
+  window.print();
+};
+
+async function monCertJpg(btn) {
+  const el = document.getElementById('monCertPreview');
+  const c = state.mon.cert;
+  if (!el || !c) return;
+  if (typeof html2canvas !== 'function') { monCertPrint(); return; }
+  const semula = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = icon('refresh', 16) + '<span>Membuat JPG</span>'; }
+  try {
+    const canvas = await html2canvas(el, { backgroundColor: '#ffffff', scale: 2, logging: false });
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/jpeg', 0.92);
+    a.download = `Sertifikat_${String(c.santri.nama_santri || 'santri').replace(/[\\/:*?"<>|]+/g, '-')}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Sertifikat (JPG) diunduh.', 'ok');
+  } catch (err) {
+    toast(`Gagal membuat JPG (${err.message}). Gunakan Cetak / PDF.`, 'bad');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = semula; }
+  }
+}
+
+/* ================= ADMIN ================= */
+async function loadAdminMon() {
+  try {
+    const [p, m] = await Promise.all([apiFetch('mon_programs'), apiFetch('mon_masters')]);
+    state.mon.programs = p.list;
+    state.mon.masters = m.list;
+  } catch (e) {
+    toast(e.message, 'bad');
+    state.mon.programs = state.mon.programs || [];
+    state.mon.masters = state.mon.masters || [];
+  }
+  render();
+}
+
+async function loadMonProgramDetail(pid) {
+  state.mon.progId = pid;
+  state.mon.tasks = [];
+  state.mon.enroll = [];
+  render();
+  try {
+    const [t, e] = await Promise.all([apiFetch('mon_program_tasks', { params: { program_id: pid } }), apiFetch('mon_enroll', { params: { program_id: pid } })]);
+    state.mon.tasks = t.list;
+    state.mon.enroll = e.list;
+  } catch (err) {
+    toast(err.message, 'bad');
+  }
+  render();
+}
+
+function renderAdminMonitoring() {
+  const m = state.mon;
+  if (!m.programs || !m.masters) return `<div class="card">${renderEmpty('clock', 'Memuat modul Monitoring', 'Mengambil program dan master tugas.')}</div>`;
+  const progRows = m.programs.map((p) => `
+    <tr>
+      <td data-label="Program"><strong>${esc(p.nama)}</strong><div class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</div></td>
+      <td data-label="Status">${esc(MON_PROG_STATUS[p.status] || p.status)}</td>
+      <td data-label="Isi">${p.jumlah_tugas} tugas · ${p.jumlah_santri} santri</td>
+      <td data-label="" style="white-space:nowrap"><button class="btn btn-sm btn-outline" onclick="monOpenProgram('${esc(p.id)}')">Kelola</button> <button class="btn btn-sm btn-outline" onclick="monProgramForm('${esc(p.id)}')">${icon('pencil', 14)}</button></td>
+    </tr>`).join('');
+  const masterRows = m.masters.map((t) => `
+    <tr>
+      <td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td>
+      <td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td>
+      <td data-label="Input">${esc(MON_JENIS_LABEL[t.jenis_input] || t.jenis_input)}</td>
+      <td data-label="Aktif"><label class="switch"><input type="checkbox" aria-label="Aktifkan ${esc(t.nama)}" ${Number(t.aktif) ? 'checked' : ''} onchange="monToggleMaster('${esc(t.id)}', this.checked, this)" /><span class="switch-track" aria-hidden="true"></span></label></td>
+      <td data-label=""><button class="btn btn-sm btn-outline" onclick="monMasterForm('${esc(t.id)}')">${icon('pencil', 14)}</button></td>
+    </tr>`).join('');
+  return `
+    <div class="card">
+      <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Program Monitoring</h3><button class="btn btn-sm" onclick="monProgramForm('')">${icon('plus', 14)}<span>Program Baru</span></button></div>
+      ${m.programs.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Program</th><th>Status</th><th>Isi</th><th></th></tr></thead><tbody>${progRows}</tbody></table></div>` : renderEmpty('target', 'Belum ada program', 'Buat program pertama, misalnya Liburan Semester 1.')}
+    </div>
+    ${m.progId ? monProgramDetailHtml() : ''}
+    <div class="card">
+      <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Master Tugas</h3><button class="btn btn-sm" onclick="monMasterForm('')">${icon('plus', 14)}<span>Master Baru</span></button></div>
+      ${m.masters.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Kategori</th><th>Input</th><th>Aktif</th><th></th></tr></thead><tbody>${masterRows}</tbody></table></div>` : renderEmpty('bookmark', 'Belum ada master tugas', 'Tambahkan tugas seperti Salat Subuh atau Murajaah.')}
+    </div>`;
+}
+
+function monProgramDetailHtml() {
+  const m = state.mon;
+  const prog = m.programs.find((p) => p.id === m.progId);
+  if (!prog) return '';
+  const taskRows = m.tasks.map((t) => {
+    const j = t.jadwal;
+    return `<tr><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(j.frekuensi) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><button class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></td></tr>`;
+  }).join('');
+  const active = m.enroll.filter((e) => e.status === 'aktif');
+  return `
+    <div class="card card-tahfidz">
+      <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">${esc(prog.nama)}</h3><button class="btn btn-sm btn-outline" onclick="state.mon.progId='';render()">Tutup</button></div>
+      <div class="row-between" style="margin-bottom:8px"><strong>Tugas program</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
+      ${m.tasks.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody>${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}
+      ${monDashboardHtml()}
+      ${monRekapHtml()}
+      <div class="row-between" style="margin:16px 0 8px"><strong>Peserta (${active.length} aktif)</strong><button class="btn btn-sm" onclick="monEnrollForm()">${icon('users', 14)}<span>Daftarkan Santri</span></button></div>
+      ${active.length ? `<div class="muted" style="font-size:12px">${active.slice(0, 30).map((e) => esc(e.nama_santri) + ' (' + esc(e.kelas || '-') + ')').join(', ')}${active.length > 30 ? ' …' : ''}</div>` : renderEmpty('users', 'Belum ada peserta', 'Daftarkan santri agar wali bisa mengisi mutabaah.')}
+    </div>`;
+}
+
+async function loadMonDashboard() {
+  const m = state.mon;
+  if (!m.progId) return;
+  m.dashLoading = true;
+  render();
+  try {
+    m.dash = await apiFetch('mon_dashboard', { params: { program_id: m.progId, tanggal: m.dashTanggal || monToday() } });
+    m.dashTanggal = m.dash.tanggal;
+  } catch (e) {
+    m.dash = null;
+    toast(e.message, 'bad');
+  }
+  m.dashLoading = false;
+  render();
+}
+
+function monDashboardHtml() {
+  const m = state.mon;
+  const tgl = m.dashTanggal || monToday();
+  const head = `<div class="row-between" style="margin:16px 0 8px"><strong>Dashboard harian</strong>
+    <div style="display:flex;gap:6px;align-items:center"><input class="input" id="md_tgl" type="date" value="${esc(tgl)}" /><button class="btn btn-sm" onclick="monDashGoto(document.getElementById('md_tgl').value)">Tampilkan</button></div></div>`;
+  if (m.dashLoading) return head + renderEmpty('clock', 'Memuat dashboard', 'Mohon tunggu sebentar.');
+  const d = m.dash;
+  if (!d) return head + `<p class="muted" style="font-size:12px">Pilih tanggal lalu tekan Tampilkan.</p>`;
+  const r = d.ringkasan;
+  const stat = (label, val) => `<div class="stat-box stat-emerald"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(val)}</div></div>`;
+  const tugasRows = d.tugas.map((t) => `<tr><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.wajib ? '' : ' <span class="muted">(opsional)</span>'}<div class="muted" style="font-size:12px">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</div></td><td data-label="Terisi">${t.jumlah_isi}/${r.peserta_total} (${t.persen}%)</td></tr>`).join('');
+  const santriRows = d.santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Tugas wajib">${s.wajib_selesai}/${s.wajib_total} (${s.persen}%)</td></tr>`).join('');
+  return head + `
+    <div class="grid-2" style="margin-bottom:10px">${stat('Peserta', r.peserta_total)}${stat('Sudah mengisi', r.sudah_mengisi)}${stat('Belum mengisi', r.belum_mengisi)}${stat('Menunggu verifikasi', r.menunggu_verifikasi)}</div>
+    ${d.tugas.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Terisi</th></tr></thead><tbody>${tugasRows}</tbody></table></div>` : `<p class="muted" style="font-size:12px">Tidak ada tugas berlaku pada tanggal ini.</p>`}
+    ${d.santri.length ? `<div class="table-wrap table-responsive" style="margin-top:10px"><table><thead><tr><th>Santri</th><th>Tugas wajib</th></tr></thead><tbody>${santriRows}</tbody></table></div>` : ''}`;
+}
+
+window.monDashGoto = (iso) => { state.mon.dashTanggal = iso; loadMonDashboard(); };
+
+window.monOpenProgram = (pid) => { state.mon.dash = null; state.mon.dashTanggal = ''; state.mon.rekap = null; state.mon.rekapDari = ''; state.mon.rekapSampai = ''; loadMonProgramDetail(pid).then(loadMonDashboard).then(() => loadMonRekap()); };
+
+async function loadMonRekap() {
+  const m = state.mon;
+  if (!m.progId) return;
+  m.rekapLoading = true;
+  render();
+  try {
+    const params = { program_id: m.progId };
+    if (m.rekapDari) params.dari = m.rekapDari;
+    if (m.rekapSampai) params.sampai = m.rekapSampai;
+    m.rekap = await apiFetch('mon_rekap', { params });
+    m.rekapDari = m.rekap.dari;
+    m.rekapSampai = m.rekap.sampai;
+  } catch (e) {
+    m.rekap = null;
+    toast(e.message, 'bad');
+  }
+  m.rekapLoading = false;
+  render();
+}
+
+function monRekapHtml() {
+  const m = state.mon;
+  const head = `<div class="row-between" style="margin:16px 0 8px"><strong>Rekap periode</strong>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input class="input" id="mr_dari" type="date" value="${esc(m.rekapDari || '')}" aria-label="Tanggal dari" /><input class="input" id="mr_sampai" type="date" value="${esc(m.rekapSampai || '')}" aria-label="Tanggal sampai" /><button class="btn btn-sm" onclick="monRekapGoto(document.getElementById('mr_dari').value, document.getElementById('mr_sampai').value)">Tampilkan</button></div></div>
+    <p class="muted" style="font-size:12px;margin:0 0 8px">Rentang maksimal 92 hari. Kosongkan tanggal untuk memakai periode program. Hanya tugas wajib berfrekuensi harian yang dihitung.</p>`;
+  if (m.rekapLoading) return head + renderEmpty('clock', 'Memuat rekap', 'Mohon tunggu sebentar.');
+  const r = m.rekap;
+  if (!r) return head + `<p class="muted" style="font-size:12px">Rekap belum dimuat.</p>`;
+  const rows = r.santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Hari terisi">${s.hari_terisi}</td><td data-label="Wajib selesai">${s.wajib_selesai}/${s.wajib_diharapkan}</td><td data-label="Persentase">${s.persen}%</td><td data-label="Sertifikat">${s.persen >= 75 ? `<button class="btn btn-sm btn-outline" onclick="monCertShow('${esc(r.program.id)}','${esc(s.santri_key)}','${esc(r.dari)}','${esc(r.sampai)}')">${icon('check', 14)}<span>Sertifikat</span></button>` : '<span class="muted">-</span>'}</td></tr>`).join('');
+  return head + `
+    <p class="muted" style="font-size:12px;margin:0 0 8px">Periode ${esc(r.dari)} s/d ${esc(r.sampai)} - ${r.hari_berlaku} hari berlaku - ${r.santri.length} santri. ${esc(r.catatan || '')}</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn btn-sm btn-outline" onclick="monRekapExportCsv()">${icon('download', 14)}<span>Excel (CSV)</span></button>
+      <button class="btn btn-sm btn-outline" onclick="monRekapPrint()">${icon('fileText', 14)}<span>Cetak / PDF</span></button>
+    </div>
+    ${r.santri.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Santri</th><th>Hari terisi</th><th>Wajib selesai</th><th>Persentase</th><th>Sertifikat</th></tr></thead><tbody>${rows}</tbody></table></div>` : renderEmpty('users', 'Belum ada peserta', 'Tidak ada santri aktif pada program ini.')}`;
+}
+
+window.monRekapGoto = (dari, sampai) => { state.mon.rekapDari = dari || ''; state.mon.rekapSampai = sampai || ''; loadMonRekap(); };
+
+window.monRekapExportCsv = () => {
+  const r = state.mon.rekap;
+  if (!r) return;
+  const cell = (v) => { const s = String(v ?? ''); return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [['Nama Santri', 'Kelas', 'Hari Terisi', 'Wajib Diharapkan', 'Wajib Selesai', 'Persentase (%)'].join(';')];
+  for (const s of r.santri) lines.push([s.nama_santri, s.kelas || '', s.hari_terisi, s.wajib_diharapkan, s.wajib_selesai, s.persen].map(cell).join(';'));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  const namaProg = String(r.program?.nama || 'program').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'program';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `RekapMonitoring_${namaProg}_${r.dari}_${r.sampai}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Rekap diunduh (CSV, bisa dibuka di Excel).', 'ok');
+};
+
+window.monRekapPrint = () => {
+  const r = state.mon.rekap;
+  if (!r) return;
+  let root = document.getElementById('kkPrintRoot');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'kkPrintRoot';
+    document.body.appendChild(root);
+  }
+  const rows = r.santri.map((s) => `<tr><td>${esc(s.nama_santri)}</td><td>${esc(s.kelas || '-')}</td><td>${s.hari_terisi}</td><td>${s.wajib_selesai}/${s.wajib_diharapkan}</td><td>${s.persen}%</td></tr>`).join('');
+  root.innerHTML = `<div class="mon-print"><h2>Rekap Monitoring Santri - ${esc(r.program.nama)}</h2><p>Periode ${esc(r.dari)} s/d ${esc(r.sampai)} (${r.hari_berlaku} hari berlaku, ${r.santri.length} santri). ${esc(r.catatan || '')}</p><table><thead><tr><th>Nama Santri</th><th>Kelas</th><th>Hari Terisi</th><th>Wajib Selesai</th><th>Persentase</th></tr></thead><tbody>${rows}</tbody></table><p>Dokumen diterbitkan otomatis dari Portal Wali pada ${esc(monToday())}.</p></div>`;
+  let pageStyle = document.getElementById('kkPageStyle');
+  if (!pageStyle) {
+    pageStyle = document.createElement('style');
+    pageStyle.id = 'kkPageStyle';
+    document.head.appendChild(pageStyle);
+  }
+  pageStyle.textContent = '@page { size: A4 portrait; margin: 10mm; }';
+  const cleanup = () => { pageStyle.textContent = ''; };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  setTimeout(cleanup, 60000);
+  window.print();
+};
+
+window.monProgramForm = (id) => {
+  const p = id ? state.mon.programs.find((x) => x.id === id) : null;
+  const d = openDialog({ title: p ? 'Ubah Program' : 'Program Baru', bodyHtml: `
+    <div class="field"><label>Nama program</label><input class="input" id="mp_nama" maxlength="150" value="${esc(p?.nama)}" /></div>
+    <div class="field"><label>Deskripsi</label><textarea class="input" id="mp_desc" rows="2">${esc(p?.deskripsi)}</textarea></div>
+    <div class="grid-2"><div class="field"><label>Mulai</label><input class="input" id="mp_mulai" type="date" value="${esc(p?.tanggal_mulai || monToday())}" /></div>
+    <div class="field"><label>Selesai</label><input class="input" id="mp_selesai" type="date" value="${esc(p?.tanggal_selesai || monToday())}" /></div></div>
+    <div class="field"><label>Status</label><select class="input" id="mp_status">${monOpts(MON_PROG_STATUS, p?.status || 'draft')}</select></div>
+    <button class="btn" id="mp_save">Simpan</button>` });
+  document.getElementById('mp_save').onclick = async () => {
+    try {
+      await apiFetch('mon_programs', { body: { id: p?.id || '', nama: document.getElementById('mp_nama').value, deskripsi: document.getElementById('mp_desc').value, tanggal_mulai: document.getElementById('mp_mulai').value, tanggal_selesai: document.getElementById('mp_selesai').value, status: document.getElementById('mp_status').value } });
+      d.close();
+      toast('Program tersimpan.', 'ok');
+      loadAdminMon();
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+};
+
+window.monToggleMaster = async (id, on, input) => {
+  const t = state.mon.masters.find((x) => x.id === id);
+  if (!t) return;
+  if (input) input.disabled = true;
+  try {
+    await apiFetch('mon_masters', { body: { id: t.id, nama: t.nama, kategori: t.kategori, jenis_input: t.jenis_input, target_default: t.target_default ?? '', satuan: t.satuan || '', opsi: t.opsi || [], deskripsi: t.deskripsi || '', aktif: on } });
+    t.aktif = on ? 1 : 0;
+    toast(on ? 'Tugas diaktifkan.' : 'Tugas dinonaktifkan.', 'ok');
+  } catch (e) {
+    toast(e.message, 'bad');
+    if (input) input.checked = !on;
+  }
+  if (input) input.disabled = false;
+};
+
+window.monMasterForm = (id) => {
+  const t = id ? state.mon.masters.find((x) => x.id === id) : null;
+  const d = openDialog({ title: t ? 'Ubah Master Tugas' : 'Master Tugas Baru', bodyHtml: `
+    <div class="field"><label>Nama tugas</label><input class="input" id="mm_nama" maxlength="150" value="${esc(t?.nama)}" /></div>
+    <div class="grid-2"><div class="field"><label>Kategori</label><select class="input" id="mm_kat">${monOpts(MON_KAT_LABEL, t?.kategori)}</select></div>
+    <div class="field"><label>Jenis input</label><select class="input" id="mm_jenis">${monOpts(MON_JENIS_LABEL, t?.jenis_input || 'checkbox')}</select></div></div>
+    <div class="grid-2"><div class="field"><label>Target default</label><input class="input" id="mm_target" type="number" min="0" step="any" value="${esc(t?.target_default ?? '')}" /></div>
+    <div class="field"><label>Satuan</label><input class="input" id="mm_satuan" maxlength="30" value="${esc(t?.satuan)}" /></div></div>
+    <div class="field" id="mm_opsi_wrap" style="display:${t?.jenis_input === 'select' ? '' : 'none'}"><label>Pilihan jawaban (minimal 2, pisahkan dengan koma)</label><input class="input" id="mm_opsi" placeholder="Contoh: Baik, Biasa, Kurang" value="${esc((t?.opsi || []).join(', '))}" /></div>
+    <div class="field"><label>Deskripsi</label><input class="input" id="mm_desc" maxlength="1000" value="${esc(t?.deskripsi)}" /></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><input type="checkbox" id="mm_aktif" ${(!t || Number(t.aktif)) ? 'checked' : ''} /> Aktif (hilangkan centang untuk mengarsipkan)</label>
+    <button class="btn" id="mm_save">Simpan</button>` });
+  const mmSync = () => { document.getElementById('mm_opsi_wrap').style.display = document.getElementById('mm_jenis').value === 'select' ? '' : 'none'; };
+  document.getElementById('mm_jenis').onchange = mmSync;
+  document.getElementById('mm_save').onclick = async () => {
+    try {
+      await apiFetch('mon_masters', { body: { id: t?.id || '', nama: document.getElementById('mm_nama').value, kategori: document.getElementById('mm_kat').value, jenis_input: document.getElementById('mm_jenis').value, target_default: document.getElementById('mm_target').value, satuan: document.getElementById('mm_satuan').value, opsi: document.getElementById('mm_opsi').value.split(',').map((s) => s.trim()).filter(Boolean), deskripsi: document.getElementById('mm_desc').value, aktif: document.getElementById('mm_aktif').checked } });
+      d.close();
+      toast('Master tugas tersimpan.', 'ok');
+      loadAdminMon();
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+};
+
+window.monAssignForm = (masterId) => {
+  const m = state.mon;
+  const cur = masterId ? m.tasks.find((x) => x.task_master_id === masterId) : null;
+  const j = cur?.jadwal || {};
+  const masterOpts = m.masters.filter((x) => Number(x.aktif) || x.id === masterId).map((x) => `<option value="${esc(x.id)}" ${x.id === masterId ? 'selected' : ''}>${esc(x.nama)} (${esc(MON_KAT_LABEL[x.kategori] || x.kategori)})</option>`).join('');
+  const d = openDialog({ title: cur ? 'Atur Tugas Program' : 'Tambah Tugas ke Program', bodyHtml: `
+    <div class="field"><label>Master tugas</label><select class="input" id="ma_master" ${cur ? 'disabled' : ''}>${masterOpts}</select></div>
+    <div class="grid-2"><div class="field"><label>Frekuensi</label><select class="input" id="ma_frek">${monOpts({ harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan', sekali: 'Sekali' }, j.frekuensi || 'harian')}</select></div>
+    <div class="field"><label>Target</label><input class="input" id="ma_target" type="number" min="0" step="any" value="${esc(j.target ?? '')}" /></div></div>
+    <div class="grid-2"><div class="field"><label>Batas waktu (HH:MM)</label><input class="input" id="ma_bw" placeholder="20:00" value="${esc(j.batas_waktu || '')}" /></div>
+    <div class="field"><label>Berlaku mulai</label><input class="input" id="ma_berlaku" type="date" min="${monToday()}" value="${monToday()}" /></div></div>
+    <div class="grid-2"><div class="field"><label>Tanggal mulai tugas</label><input class="input" id="ma_tm" type="date" value="${esc(j.tanggal_mulai || '')}" /></div>
+    <div class="field"><label>Tanggal selesai tugas</label><input class="input" id="ma_ts" type="date" value="${esc(j.tanggal_selesai || '')}" /></div></div>
+    <div style="display:grid;gap:6px;margin-bottom:12px">
+      <label><input type="checkbox" id="ma_wajib" ${(j.wajib === undefined || Number(j.wajib)) ? 'checked' : ''} /> Wajib</label>
+      <label><input type="checkbox" id="ma_bukti" ${Number(j.perlu_bukti) ? 'checked' : ''} /> Perlu bukti</label>
+      <label><input type="checkbox" id="ma_verif" ${Number(j.perlu_verifikasi) ? 'checked' : ''} /> Perlu verifikasi</label>
+      <label><input type="checkbox" id="ma_multi" ${Number(j.multi_entry) ? 'checked' : ''} /> Boleh lebih dari satu entri per hari</label>
+      <label><input type="checkbox" id="ma_aktif" ${(!cur || Number(cur.aktif)) ? 'checked' : ''} /> Aktif di program ini</label>
+    </div>
+    <p class="muted" style="font-size:12px">Perubahan berlaku mulai tanggal di atas dan tidak mengubah laporan yang sudah dikirim.</p>
+    <button class="btn" id="ma_save">Simpan</button>` });
+  document.getElementById('ma_save').onclick = async () => {
+    const g = (i) => document.getElementById(i);
+    try {
+      const r = await apiFetch('mon_program_tasks', { body: { program_id: m.progId, task_master_id: cur ? cur.task_master_id : g('ma_master').value, frekuensi: g('ma_frek').value, target: g('ma_target').value, batas_waktu: g('ma_bw').value, berlaku_mulai: g('ma_berlaku').value, tanggal_mulai: g('ma_tm').value, tanggal_selesai: g('ma_ts').value, wajib: g('ma_wajib').checked, perlu_bukti: g('ma_bukti').checked, perlu_verifikasi: g('ma_verif').checked, multi_entry: g('ma_multi').checked, aktif: g('ma_aktif').checked } });
+      d.close();
+      toast(r.versi_baru ? 'Tugas tersimpan (versi konfigurasi baru).' : 'Tidak ada perubahan konfigurasi.', 'ok');
+      loadMonProgramDetail(m.progId);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+};
+
+window.monEnrollForm = () => {
+  const d = openDialog({ title: 'Daftarkan Santri', small: true, bodyHtml: `
+    <div class="field"><label>Peserta</label><select class="input" id="me_mode"><option value="all">Semua santri</option><option value="kelas">Per kelas</option></select></div>
+    <div class="field" id="me_kelas_wrap" style="display:none"><label>Kelas (pisahkan koma, persis seperti data portal)</label><input class="input" id="me_kelas" placeholder="7A, 7B" /></div>
+    <button class="btn" id="me_save">Daftarkan</button>` });
+  document.getElementById('me_mode').onchange = (e) => { document.getElementById('me_kelas_wrap').style.display = e.target.value === 'kelas' ? '' : 'none'; };
+  document.getElementById('me_save').onclick = async () => {
+    const mode = document.getElementById('me_mode').value;
+    const body = { program_id: state.mon.progId, mode };
+    if (mode === 'kelas') body.kelas = document.getElementById('me_kelas').value.split(',').map((s) => s.trim()).filter(Boolean);
+    try {
+      const r = await apiFetch('mon_enroll', { body });
+      d.close();
+      toast(`${r.ditambahkan} ditambahkan, ${r.diperbarui} diperbarui.`, 'ok');
+      loadMonProgramDetail(state.mon.progId);
+    } catch (e) { toast(e.message, 'bad'); }
+  };
+};
+
+window.renderWaliMonitoring = renderWaliMonitoring;
+window.renderAdminMonitoring = renderAdminMonitoring;
+window.loadMonMy = loadMonMy;
+window.loadAdminMon = loadAdminMon;
+window.loadMonDashboard = loadMonDashboard;
+window.loadMonRekap = loadMonRekap;

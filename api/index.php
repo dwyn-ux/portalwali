@@ -6,6 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/upstream.php';
+require_once __DIR__ . '/monitoring.php';
 
 /* URL gambar profil Keuangan (logo/ttd/cap) dikirim relatif terhadap origin
    server Keuangan — jadikan absolut supaya tampil dari origin Portal Wali. */
@@ -93,7 +94,7 @@ try {
                 'scope' => '../',
                 'display' => 'standalone',
                 'background_color' => '#f5f7f6',
-                'theme_color' => '#0f6b5e',
+                'theme_color' => '#1e40af',
                 'icons' => $icons,
             ]);
             break;
@@ -836,6 +837,7 @@ try {
             break;
 
         default:
+            if (monitoringHandle($action, $method)) break;
             err('Unknown action', 404);
     }
 } catch (Throwable $e) {

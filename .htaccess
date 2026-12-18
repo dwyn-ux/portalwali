@@ -8,6 +8,8 @@ DirectoryIndex index.html
     RewriteRule ^api/\.secret - [F,L]
     RewriteRule ^api/\.portal_key - [F,L]
     RewriteRule ^api/error\.log - [F,L]
+    RewriteRule ^(snapgent-extension|docs|tests)/ - [F,L]
+    RewriteRule \.zip$ - [F,L]
 </IfModule>
 
 <FilesMatch "^(db\.php|config\.php|upstream\.php)$">

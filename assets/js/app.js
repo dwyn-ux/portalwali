@@ -41,6 +41,7 @@ const state = {
 const WALI_FEATURES = [
   { k: 'tahfidz', label: 'Tab & Menu Tahfidz', group: 'Modul Utama' },
   { k: 'keuangan', label: 'Tab & Menu Keuangan', group: 'Modul Utama' },
+  { k: 'monitoring', label: 'Tab & Menu Monitoring Santri', desc: 'Mutabaah harian santri yang diisi wali', group: 'Modul Utama' },
   { k: 'beranda_saldo', label: 'Saldo di Beranda', desc: 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_tagihan', label: 'Tagihan Bulan Berjalan di Beranda', desc: 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_ringkasan_tahfidz', label: 'Ringkasan Tahfidz di Beranda', group: 'Beranda', parent: 'tahfidz' },
@@ -365,12 +366,12 @@ async function apiFetch(action, opts = {}) {
   params.set('action', action);
   const headers = { ...(opts.headers || {}) };
   if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.body !== undefined && !(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   const res = await fetch(`${API_BASE}?${params.toString()}`, {
     method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'),
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.body !== undefined ? (opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body)) : undefined,
   });
 
   const data = await res.json().catch(() => ({}));
@@ -2064,6 +2065,7 @@ function renderAdmin() {
     <div class="subtabs">
       <button class="subtab ${state.tab === 'sync' ? 'active' : ''}" onclick="switchAdminTab('sync')">${icon('sync', 15)}<span>Sinkronisasi Santri</span></button>
       <button class="subtab ${state.tab === 'wali' ? 'active' : ''}" onclick="switchAdminTab('wali')">${icon('users', 15)}<span>Akun Wali (${state.adminWaliList.length})</span></button>
+      <button class="subtab ${state.tab === 'monitoring' ? 'active' : ''}" onclick="switchAdminTab('monitoring')">${icon('target', 15)}<span>Monitoring</span></button>
       <button class="subtab ${state.tab === 'settings' ? 'active' : ''}" onclick="switchAdminTab('settings')">${icon('settings', 15)}<span>Pengaturan</span></button>
     </div>
   `;
@@ -2082,7 +2084,9 @@ function renderAdmin() {
   }
 
   let body = '';
-  if (state.tab === 'sync') {
+  if (state.tab === 'monitoring') {
+    body = typeof renderAdminMonitoring === 'function' ? renderAdminMonitoring() : '';
+  } else if (state.tab === 'sync') {
     const s = state.adminSync;
     if (!s) {
       body = `<div class="card">${renderEmpty('sync', 'Memuat data santri', 'Menghubungkan ke server Tahfidzku dan Keuangan.')}</div>`;
@@ -2263,8 +2267,9 @@ function renderBottomNav() {
     ['beranda', 'home', 'Beranda'],
     ['tahfidz', 'book', 'Tahfidz'],
     ['keuangan', 'landmark', 'Keuangan'],
+    ['monitoring', 'target', 'Monitoring'],
     ['akun', 'user', 'Akun'],
-  ].filter(([id]) => id === 'tahfidz' ? featureOn('tahfidz') : id === 'keuangan' ? featureOn('keuangan') : true);
+  ].filter(([id]) => id === 'tahfidz' ? featureOn('tahfidz') : id === 'keuangan' ? featureOn('keuangan') : id === 'monitoring' ? featureOn('monitoring') : true);
   return `
     <nav class="bottom-nav" aria-label="Navigasi utama">
       ${items.map(([id, icoName, lbl]) => `
@@ -2294,6 +2299,7 @@ function render() {
     if (state.tab === 'beranda') main += renderWaliBeranda();
     else if (state.tab === 'tahfidz') main += renderWaliTahfidz();
     else if (state.tab === 'keuangan') main += renderWaliKeuangan();
+    else if (state.tab === 'monitoring') main += (typeof renderWaliMonitoring === 'function' ? renderWaliMonitoring() : '');
     else if (state.tab === 'akun') main += renderWaliAkun();
   }
 
@@ -2685,6 +2691,7 @@ window.switchWaliTab = (tab) => {
   if (state.user?.role === 'admin' && state.previewChild) return;
   if (tab === 'tahfidz' && !featureOn('tahfidz')) return featureOffToast('tahfidz');
   if (tab === 'keuangan' && !featureOn('keuangan')) return featureOffToast('keuangan');
+  if (tab === 'monitoring' && !featureOn('monitoring')) return featureOffToast('monitoring');
   state.tab = tab;
   // Menu Tahfidz/Keuangan di navigasi bawah adalah tombol ke daftar submenu:
   // selalu mendarat di grid submenu (bukan isi submenu yang terakhir dibuka).
@@ -2700,6 +2707,7 @@ window.switchWaliTab = (tab) => {
     loadKeuangan();
   }
   if (tab === 'akun' && !state.keuData['kepulangan']) loadKeuangan('kepulangan');
+  if (tab === 'monitoring' && typeof loadMonMy === 'function') loadMonMy();
 };
 
 window.setTahfidzSub = (sub) => {
@@ -2819,6 +2827,7 @@ window.switchAdminTab = (t) => {
   render();
   if (t === 'sync' && !state.adminSync) loadAdminSync();
   if (t === 'wali') loadAdminWali();
+  if (t === 'monitoring' && typeof loadAdminMon === 'function') loadAdminMon();
 };
 
 window.previewChildPortal = async (childObj) => {

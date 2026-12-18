@@ -63,6 +63,35 @@ function initSchema(PDO $pdo): void {
     ');
 
     seedInitialData($pdo);
+    runMigrations($pdo);
+}
+
+/* Migration bernomor: file api/migrations/NNN_nama.php mengembalikan array
+   pernyataan SQL (portabel SQLite + MySQL). Tiap versi dijalankan sekali dan
+   dicatat di schema_migrations. Hanya menambah tabel baru. */
+function runMigrations(PDO $pdo): void {
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(100) NOT NULL PRIMARY KEY, applied_at VARCHAR(32) NOT NULL)');
+    $done = $pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+    $files = glob(__DIR__ . '/migrations/*.php') ?: [];
+    sort($files);
+    foreach ($files as $file) {
+        $version = basename($file, '.php');
+        if (in_array($version, $done, true)) continue;
+        $statements = require $file;
+        if (!is_array($statements)) continue;
+        $tx = $driver === 'sqlite'; // DDL MySQL auto-commit, transaksi tidak berguna di sana
+        if ($tx) $pdo->beginTransaction();
+        try {
+            foreach ($statements as $sql) $pdo->exec($sql);
+            $pdo->prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)')->execute([$version, date('c')]);
+            if ($tx && $pdo->inTransaction()) $pdo->commit();
+        } catch (Throwable $e) {
+            if ($tx && $pdo->inTransaction()) $pdo->rollBack();
+            error_log('[portalwali] migration ' . $version . ' gagal: ' . $e->getMessage());
+            throw $e;
+        }
+    }
 }
 
 /* Katalog fitur frontend wali yang bisa diaktifkan/nonaktifkan admin
@@ -75,6 +104,7 @@ function waliFeatureCatalog(): array {
     return [
         'tahfidz' => ['label' => 'Tab & Menu Tahfidz', 'group' => 'Modul Utama'],
         'keuangan' => ['label' => 'Tab & Menu Keuangan', 'group' => 'Modul Utama'],
+        'monitoring' => ['label' => 'Tab & Menu Monitoring Santri', 'desc' => 'Mutabaah harian santri yang diisi wali', 'group' => 'Modul Utama'],
         'beranda_saldo' => ['label' => 'Saldo di Beranda', 'desc' => 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', 'group' => 'Beranda', 'parent' => 'keuangan'],
         'beranda_tagihan' => ['label' => 'Tagihan Bulan Berjalan di Beranda', 'desc' => 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', 'group' => 'Beranda', 'parent' => 'keuangan'],
         'beranda_ringkasan_tahfidz' => ['label' => 'Ringkasan Tahfidz di Beranda', 'group' => 'Beranda', 'parent' => 'tahfidz'],

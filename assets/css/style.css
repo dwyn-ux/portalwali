@@ -1,5 +1,5 @@
 :root {
-  --bg: #1d4ed8;
+  --bg: linear-gradient(180deg, #1e40af 0%, #1d4ed8 48%, #2563eb 100%);
   --surface: #ffffff;
   --surface-subtle: #f7faf9;
   --surface-muted: #ebf0ee;
@@ -54,6 +54,7 @@ html, body {
   margin: 0;
   padding: 0;
   background: var(--bg);
+  background-attachment: fixed;
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 15px;
@@ -569,6 +570,12 @@ body.tab-keuangan .stat-rose .stat-value {
   background: var(--primary-tint);
   color: var(--primary-dark);
   border-color: var(--primary);
+}
+
+/* Di HP subtab admin membungkus (wrap) agar semua terlihat tanpa geser horizontal */
+@media (max-width: 640px) {
+  .subtabs { flex-wrap: wrap; overflow-x: visible; }
+  .subtab { flex: 1 1 auto; justify-content: center; }
 }
 
 /* ---------------- Lists & Badges ---------------- */
@@ -1766,6 +1773,21 @@ tr:last-child td {
 }
 
 #kkPrintRoot { display: none; }
+
+/* Rekap Monitoring: tabel khusus cetak/PDF (di dalam #kkPrintRoot) */
+.mon-print { color: #111; font-size: 12px; }
+.mon-print h2 { font-size: 18px; margin: 0 0 6px; }
+.mon-print table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.mon-print th, .mon-print td { border: 1px solid #999; padding: 6px 8px; text-align: left; }
+.mon-print th { background: #eee; }
+
+/* Sertifikat Monitoring (dialog + cetak) */
+.mon-cert { background: #fff; color: #111; border: 3px double #555; padding: 28px 24px; text-align: center; }
+.mon-cert-lembaga { font-weight: 700; letter-spacing: .5px; text-transform: uppercase; font-size: 14px; }
+.mon-cert h2 { margin: 12px 0 2px; font-size: 30px; letter-spacing: 5px; }
+.mon-cert-sub { color: #555; margin-bottom: 16px; }
+.mon-cert-nama { font-size: 24px; font-weight: 800; margin: 8px 0 4px; border-bottom: 2px solid #111; display: inline-block; padding: 0 20px 4px; }
+.mon-cert-row { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 26px; font-size: 12px; color: #444; }
 
 .kk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .kk-actions .btn { flex: 1 1 auto; }
