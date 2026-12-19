@@ -2225,7 +2225,11 @@ function renderAdmin() {
             <div class="field"><label for="set-cert-ttd-nama">Penandatangan (nama)</label><input class="input" id="set-cert-ttd-nama" maxlength="150" value="${esc(state.settings.mon_cert_penandatangan_nama)}" placeholder="Kosongkan bila tanpa tanda tangan" /></div>
             <div class="field"><label for="set-cert-ttd-jabatan">Jabatan Penandatangan</label><input class="input" id="set-cert-ttd-jabatan" maxlength="100" value="${esc(state.settings.mon_cert_penandatangan_jabatan)}" placeholder="Contoh: Pengasuh" /></div>
           </div>
-          <button class="btn" type="submit">Simpan Setting Sertifikat</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" type="submit">Simpan Setting Sertifikat</button>
+            <button class="btn btn-outline" type="button" id="cert-preview-btn">${icon('fileText', 15)}<span>Pratinjau Sertifikat</span></button>
+          </div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Pratinjau memakai isian form saat ini (boleh sebelum disimpan) dengan data contoh — nama santri, program, dan capaian di pratinjau bukan data asli.</p>
         </form>
       </div>
       ${renderSettingsFeaturesCard()}
@@ -2461,6 +2465,33 @@ function bindAppEvents() {
       } catch (err) {
         toast(err.message, 'bad');
       }
+    };
+  }
+
+  /* Pratinjau sertifikat dari kartu setting: dialog yang sama dengan rekap (monCertDialog
+     di monitoring.js), diisi data contoh + nilai form saat ini (termasuk yang belum disimpan). */
+  const certPreviewBtn = document.getElementById('cert-preview-btn');
+  if (certPreviewBtn) {
+    certPreviewBtn.onclick = () => {
+      if (typeof monCertDialog !== 'function') { toast('Modul Monitoring belum termuat. Muat ulang halaman lalu coba lagi.', 'bad'); return; }
+      const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      const ambangRaw = parseFloat(val('set-cert-min'));
+      const ambang = Number.isNaN(ambangRaw) ? 75 : Math.max(0, Math.min(100, Math.round(ambangRaw)));
+      monCertDialog({
+        eligible: true,
+        threshold: ambang,
+        persen: 88,
+        wajib_selesai: 26,
+        wajib_diharapkan: 30,
+        dari: '2026-02-18',
+        sampai: '2026-03-19',
+        program: { nama: 'Monitoring Ramadhan' },
+        santri: { nama_santri: 'Muhammad Contoh', kelas: '7A', nis: '2026001' },
+        nama_pesantren: val('set-nama') || state.settings.nama_pesantren || '',
+        nomor: 'CERT/CONTOH/2026',
+        tanggal_terbit: new Date().toISOString().slice(0, 10),
+        penandatangan: { nama: val('set-cert-ttd-nama'), jabatan: val('set-cert-ttd-jabatan') },
+      });
     };
   }
 
