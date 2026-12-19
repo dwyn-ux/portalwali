@@ -70,10 +70,33 @@ function renderWaliMonitoring() {
   return nav + my.programs.map((p) => `
     <div class="card">
       <div class="row-between"><h3 style="margin:0;font-size:16px">${esc(p.nama)}</h3><span class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</span></div>
-      <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib selesai</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
-      ${(state.user?.role === 'admin' || String(state.settings?.mon_cert_wali_unduh ?? '1') !== '0') ? `<div style="margin-bottom:10px"><button class="btn btn-sm btn-outline" onclick="monCertWali('${esc(p.id)}')">${icon('fileText', 14)}<span>Sertifikat</span></button></div>` : ''}
+      <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib hari ini</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
+      ${monCertWaliBox(p)}
       ${p.tugas.length ? p.tugas.map((t) => monTaskHtml(t, canEdit)).join('') : renderEmpty('clock', 'Belum ada tugas', 'Tidak ada tugas berlaku pada tanggal ini.')}
     </div>`).join('');
+}
+
+function monCertWaliBox(p) {
+  const boleh = state.user?.role === 'admin' || String(state.settings?.mon_cert_wali_unduh ?? '1') !== '0';
+  if (!boleh) return '';
+  const c = p.sertifikat;
+  if (!c) {
+    return `<div style="margin-bottom:10px"><button class="btn btn-sm btn-outline" onclick="monCertWali('${esc(p.id)}')">${icon('fileText', 14)}<span>Unduh Sertifikat</span></button></div>`;
+  }
+  const periode = `${esc(c.dari)} s/d ${esc(c.sampai)}`;
+  if (c.eligible) {
+    return `<div class="alert alert-ok" style="margin-bottom:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div style="font-size:12.5px"><strong>Sertifikat siap diunduh</strong> — Capaian selama program (${periode}): <strong>${c.persen}%</strong> (${c.wajib_selesai}/${c.wajib_diharapkan} tugas wajib, min. ${c.threshold}%).</div>
+      <button class="btn btn-sm" onclick="monCertWali('${esc(p.id)}')">${icon('download', 14)}<span>Unduh Sertifikat</span></button>
+    </div>`;
+  }
+  const ket = c.wajib_diharapkan > 0
+    ? `Capaian selama program (${periode}) baru <strong>${c.persen}%</strong> (${c.wajib_selesai}/${c.wajib_diharapkan} tugas wajib harian). Syarat minimal <strong>${c.threshold}%</strong> selama program berlangsung, bukan harian.`
+    : `Belum ada tugas wajib harian yang dihitung pada periode program (${periode}).`;
+  return `<div class="alert alert-bad" style="margin-bottom:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <div style="font-size:12.5px"><strong>Sertifikat belum bisa diunduh</strong> — ${ket}</div>
+    <button class="btn btn-sm btn-danger" onclick="monCertWali('${esc(p.id)}')">${icon('alert', 14)}<span>Belum Memenuhi (${c.persen}%)</span></button>
+  </div>`;
 }
 
 function monTaskHtml(t, canEdit) {
@@ -203,7 +226,16 @@ function monCertHtml(c) {
 }
 
 function monCertDialog(c) {
-  if (!c.eligible) { toast(`Belum mencapai ${c.threshold}% (saat ini ${c.persen}%).`, 'bad'); return; }
+  if (!c.eligible) {
+    const alasan = c.wajib_diharapkan > 0
+      ? `Capaian tugas wajib harian selama program berlangsung (<strong>${esc(c.dari)} s/d ${esc(c.sampai)}</strong>) baru <strong>${c.persen}%</strong> (${c.wajib_selesai}/${c.wajib_diharapkan} tugas), sedangkan syarat minimal sertifikat adalah <strong>${c.threshold}%</strong> selama program berlangsung (bukan hitungan harian).`
+      : `Belum ada tugas wajib harian yang dihitung pada periode <strong>${esc(c.dari)} s/d ${esc(c.sampai)}</strong>.`;
+    const dErr = openDialog({ title: 'Sertifikat Belum Dapat Diunduh', bodyHtml: `
+      <div class="alert alert-bad" style="margin-bottom:12px">${icon('alert', 16)}<div>${alasan}</div></div>
+      <div class="kk-actions"><button type="button" class="btn" id="mc_err_close"><span>Mengerti</span></button></div>` });
+    document.getElementById('mc_err_close').onclick = dErr.close;
+    return;
+  }
   state.mon.cert = c;
   const d = openDialog({ title: 'Sertifikat Monitoring', bodyHtml: `
     <div class="kk-wrap" id="monCertPreview">${monCertHtml(c)}</div>
@@ -450,9 +482,16 @@ function monRekapHtml() {
   if (m.rekapLoading) return head + renderEmpty('clock', 'Memuat rekap', 'Mohon tunggu sebentar.');
   const r = m.rekap;
   if (!r) return head + `<p class="muted" style="font-size:12px">Rekap belum dimuat.</p>`;
-  const rows = r.santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Hari terisi">${s.hari_terisi}</td><td data-label="Wajib selesai">${s.wajib_selesai}/${s.wajib_diharapkan}</td><td data-label="Persentase">${s.persen}%</td><td data-label="Sertifikat">${s.persen >= (r.threshold ?? 75) ? `<button class="btn btn-sm btn-outline" onclick="monCertShow('${esc(r.program.id)}','${esc(s.santri_key)}','${esc(r.dari)}','${esc(r.sampai)}')">${icon('check', 14)}<span>Sertifikat</span></button>` : '<span class="muted">-</span>'}</td></tr>`).join('');
+  const minPct = r.threshold ?? 75;
+  const rows = r.santri.map((s) => {
+    const okCert = s.wajib_diharapkan > 0 && s.persen >= minPct;
+    const certCell = okCert
+      ? `<button class="btn btn-sm" onclick="monCertShow('${esc(r.program.id)}','${esc(s.santri_key)}','${esc(r.dari)}','${esc(r.sampai)}')">${icon('download', 14)}<span>Unduh Sertifikat</span></button>`
+      : `<span class="badge badge-bad" title="Belum memenuhi syarat minimal ${minPct}% selama program berlangsung">Belum (${s.persen}% / min ${minPct}%)</span>`;
+    return `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Hari terisi">${s.hari_terisi}</td><td data-label="Wajib selesai">${s.wajib_selesai}/${s.wajib_diharapkan}</td><td data-label="Persentase">${s.persen}%</td><td data-label="Sertifikat">${certCell}</td></tr>`;
+  }).join('');
   return head + `
-    <p class="muted" style="font-size:12px;margin:0 0 8px">Periode ${esc(r.dari)} s/d ${esc(r.sampai)} - ${r.hari_berlaku} hari berlaku - ${r.santri.length} santri. ${esc(r.catatan || '')}</p>
+    <p class="muted" style="font-size:12px;margin:0 0 8px">Periode ${esc(r.dari)} s/d ${esc(r.sampai)} - ${r.hari_berlaku} hari berlaku - ${r.santri.length} santri. Syarat sertifikat minimal ${minPct}% akumulatif selama periode program (bukan harian). ${esc(r.catatan || '')}</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn btn-sm btn-outline" onclick="monRekapExportCsv()">${icon('download', 14)}<span>Excel (CSV)</span></button>
       <button class="btn btn-sm btn-outline" onclick="monRekapPrint()">${icon('fileText', 14)}<span>Cetak / PDF</span></button>
