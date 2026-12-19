@@ -2212,13 +2212,20 @@ function renderAdmin() {
         <form id="settings-form">
           <div class="field"><label for="set-nama">Nama Pesantren</label><input class="input" id="set-nama" value="${esc(state.settings.nama_pesantren)}" required /></div>
           <div class="field"><label for="set-sub">Subjudul</label><input class="input" id="set-sub" value="${esc(state.settings.subjudul)}" /></div>
-          <div class="field"><label for="set-cert-min">Ambang Sertifikat Monitoring (%)</label><input class="input" id="set-cert-min" type="number" min="0" max="100" step="1" value="${esc(state.settings.mon_cert_min_persen ?? '75')}" /></div>
+          <button class="btn" type="submit">Simpan Pengaturan</button>
+        </form>
+      </div>
+      <div class="card card-akun">
+        <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('fileText', 16)}</span><span>Sertifikat Monitoring</span></h2></div>
+        <p class="muted" style="font-size:13px;margin:0 0 10px">Atur sertifikat penyelesaian program Monitoring: ambang capaian minimum, izin wali mengunduh sertifikat anaknya sendiri, dan penandatangan yang tampil pada sertifikat.</p>
+        <form id="cert-settings-form">
+          <div class="field"><label for="set-cert-min">Ambang Sertifikat (%)</label><input class="input" id="set-cert-min" type="number" min="0" max="100" step="1" value="${esc(state.settings.mon_cert_min_persen ?? '75')}" /></div>
           <div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="set-cert-wali" ${String(state.settings.mon_cert_wali_unduh ?? '1') !== '0' ? 'checked' : ''} /> Wali boleh mengunduh sertifikat anaknya sendiri</label><p class="muted" style="font-size:12px;margin:4px 0 0">Bila dimatikan, sertifikat hanya diterbitkan admin dari rekap Monitoring.</p></div>
           <div class="grid-2">
-            <div class="field"><label for="set-cert-ttd-nama">Penandatangan Sertifikat (nama)</label><input class="input" id="set-cert-ttd-nama" maxlength="150" value="${esc(state.settings.mon_cert_penandatangan_nama)}" placeholder="Kosongkan bila tanpa tanda tangan" /></div>
+            <div class="field"><label for="set-cert-ttd-nama">Penandatangan (nama)</label><input class="input" id="set-cert-ttd-nama" maxlength="150" value="${esc(state.settings.mon_cert_penandatangan_nama)}" placeholder="Kosongkan bila tanpa tanda tangan" /></div>
             <div class="field"><label for="set-cert-ttd-jabatan">Jabatan Penandatangan</label><input class="input" id="set-cert-ttd-jabatan" maxlength="100" value="${esc(state.settings.mon_cert_penandatangan_jabatan)}" placeholder="Contoh: Pengasuh" /></div>
           </div>
-          <button class="btn" type="submit">Simpan Pengaturan</button>
+          <button class="btn" type="submit">Simpan Setting Sertifikat</button>
         </form>
       </div>
       ${renderSettingsFeaturesCard()}
@@ -2422,6 +2429,26 @@ function bindAppEvents() {
           body: {
             nama_pesantren: document.getElementById('set-nama').value,
             subjudul: document.getElementById('set-sub').value,
+          },
+        });
+        state.settings = res.settings;
+        state.features = res.features || state.features;
+        toast('Pengaturan disimpan.', 'ok');
+        render();
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+    };
+  }
+
+  const certForm = document.getElementById('cert-settings-form');
+  if (certForm) {
+    certForm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch('admin_settings', {
+          method: 'PUT',
+          body: {
             mon_cert_min_persen: document.getElementById('set-cert-min').value,
             mon_cert_wali_unduh: document.getElementById('set-cert-wali').checked ? '1' : '0',
             mon_cert_penandatangan_nama: document.getElementById('set-cert-ttd-nama').value,
@@ -2429,8 +2456,7 @@ function bindAppEvents() {
           },
         });
         state.settings = res.settings;
-        state.features = res.features || state.features;
-        toast('Pengaturan disimpan.', 'ok');
+        toast('Setting sertifikat disimpan.', 'ok');
         render();
       } catch (err) {
         toast(err.message, 'bad');
