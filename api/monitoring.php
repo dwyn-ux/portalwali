@@ -7,7 +7,7 @@
  */
 
 const MON_BACKFILL_DAYS = 7;
-const MON_KATEGORI = ['ibadah_wajib', 'ibadah_sunnah', 'tahfidz', 'akhlak', 'kemandirian', 'literasi', 'kegiatan_khusus'];
+const MON_KATEGORI = ['ibadah_wajib', 'ibadah_sunnah', 'ramadhan', 'tahfidz', 'akhlak', 'kemandirian', 'literasi', 'kegiatan_khusus'];
 const MON_JENIS = ['checkbox', 'number', 'text', 'select', 'photo', 'video', 'target'];
 const MON_FREKUENSI = ['harian', 'mingguan', 'bulanan', 'sekali'];
 const MON_PROGRAM_STATUS = ['draft', 'aktif', 'selesai', 'arsip'];

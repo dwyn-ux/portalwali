@@ -126,6 +126,24 @@ check('bulk disable: ibadah_wajib nonaktif, tahfidz tidak terpengaruh', ($byId[$
 [$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => true], $adm);
 check('bulk enable ulang ibadah_wajib (untuk uji berikutnya)', $c === 200);
 
+// Kategori Ramadhan: master baru valid, bulk toggle-nya menyalakan seed Puasa + Tarawih
+[$c, $d] = req('POST', 'mon_masters', [], ['nama' => 'Tadarus Uji', 'kategori' => 'ramadhan', 'jenis_input' => 'number', 'satuan' => 'halaman', 'aktif' => false], $adm);
+$mRam = $d['id'] ?? '';
+check('buat master kategori ramadhan', $c === 200 && $mRam !== '', "code=$c " . json_encode($d));
+[$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ramadhan', 'aktif' => true], $adm);
+check('bulk enable ramadhan', $c === 200 && ($d['aktif'] ?? -1) === 1 && ($d['jumlah'] ?? 0) >= 1, "code=$c " . json_encode($d));
+[$c, $d] = req('GET', 'mon_masters', [], null, $adm);
+$byId = []; $katById = [];
+foreach (($d['list'] ?? []) as $r) { $byId[$r['id']] = (int)($r['aktif'] ?? -1); $katById[$r['id']] = $r['kategori'] ?? ''; }
+check('bulk enable ramadhan: master uji + seed Puasa (tsk_seed_06) + Tarawih (tsk_seed_34) aktif', ($byId[$mRam] ?? -1) === 1 && ($byId['tsk_seed_06'] ?? -1) === 1 && ($byId['tsk_seed_34'] ?? -1) === 1);
+check('seed Puasa Ramadan penuh berkategori ramadhan', ($katById['tsk_seed_06'] ?? '') === 'ramadhan' && ($katById['tsk_seed_34'] ?? '') === 'ramadhan');
+[$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ramadhan', 'aktif' => false], $adm);
+check('bulk disable ramadhan', $c === 200 && ($d['aktif'] ?? -1) === 0);
+[$c, $d] = req('GET', 'mon_masters', [], null, $adm);
+$byId = [];
+foreach (($d['list'] ?? []) as $r) $byId[$r['id']] = (int)($r['aktif'] ?? -1);
+check('bulk disable ramadhan: semua nonaktif, ibadah_wajib tidak terpengaruh', ($byId[$mRam] ?? -1) === 0 && ($byId['tsk_seed_06'] ?? -1) === 0 && ($byId['tsk_seed_34'] ?? -1) === 0 && ($byId[$m1] ?? -1) === 1);
+
 [$c, $d] = req('POST', 'mon_program_tasks', [], ['program_id' => $pid, 'task_master_id' => $m1], $adm);
 $pt1 = $d['id'] ?? '';
 check('assign tugas checkbox', $c === 200 && !empty($d['versi_baru']));

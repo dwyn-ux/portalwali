@@ -35,6 +35,12 @@ $today = date('Y-m-d');
 $tables = $pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name LIKE 'monitoring_%'")->fetchColumn();
 check('9 tabel monitoring ada', (int)$tables === 9);
 
+check('kategori ramadhan terdaftar', in_array('ramadhan', MON_KATEGORI, true));
+$seed06 = $pdo->query("SELECT nama, kategori FROM monitoring_task_masters WHERE id = 'tsk_seed_06'")->fetch();
+check('migrasi 003: Puasa Ramadan penuh di kategori ramadhan', $seed06 && $seed06['nama'] === 'Puasa Ramadan penuh' && $seed06['kategori'] === 'ramadhan', json_encode($seed06));
+$seed34 = $pdo->query("SELECT nama, kategori, aktif FROM monitoring_task_masters WHERE id = 'tsk_seed_34'")->fetch();
+check('migrasi 003: Salat Tarawih seed ada di ramadhan (nonaktif)', $seed34 && $seed34['nama'] === 'Salat Tarawih' && $seed34['kategori'] === 'ramadhan' && (int)$seed34['aktif'] === 0, json_encode($seed34));
+
 $admin = $pdo->query("SELECT id FROM users WHERE role='admin' LIMIT 1")->fetchColumn();
 $child = $pdo->query('SELECT * FROM wali_children LIMIT 1')->fetch();
 check('ada admin & anak di salinan', $admin && $child);

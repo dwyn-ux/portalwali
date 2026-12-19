@@ -12,7 +12,7 @@ $katalog = [
     ['Salat Asar berjamaah', 'ibadah_wajib', 'checkbox', '', null, [], 'Salat Asar berjamaah.'],
     ['Salat Magrib berjamaah', 'ibadah_wajib', 'checkbox', '', null, [], 'Salat Magrib berjamaah.'],
     ['Salat Isya berjamaah', 'ibadah_wajib', 'checkbox', '', null, [], 'Salat Isya berjamaah.'],
-    ['Puasa Ramadan penuh', 'ibadah_wajib', 'checkbox', '', null, [], 'Berpuasa penuh pada hari ini (untuk bulan Ramadan).'],
+    ['Puasa Ramadan penuh', 'ramadhan', 'checkbox', '', null, [], 'Berpuasa penuh pada hari ini (untuk bulan Ramadan).'],
     // Ibadah sunnah
     ['Salat Duha', 'ibadah_sunnah', 'checkbox', '', null, [], 'Salat Duha minimal dua rakaat.'],
     ['Salat Tahajud', 'ibadah_sunnah', 'checkbox', '', null, [], 'Salat malam (Tahajud).'],

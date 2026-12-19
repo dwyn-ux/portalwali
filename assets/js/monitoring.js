@@ -7,7 +7,7 @@
 state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null };
 
 const MON_KAT_LABEL = {
-  ibadah_wajib: 'Ibadah Wajib', ibadah_sunnah: 'Ibadah Sunnah', tahfidz: "Tahfidz Al-Qur'an",
+  ibadah_wajib: 'Ibadah Wajib', ibadah_sunnah: 'Ibadah Sunnah', ramadhan: 'Ramadhan', tahfidz: "Tahfidz Al-Qur'an",
   akhlak: 'Akhlak', kemandirian: 'Kemandirian', literasi: 'Literasi', kegiatan_khusus: 'Kegiatan Khusus',
 };
 const MON_JENIS_LABEL = { checkbox: 'Ya/Tidak', number: 'Angka', text: 'Catatan', select: 'Pilihan', photo: 'Foto', video: 'Video', target: 'Target' };
