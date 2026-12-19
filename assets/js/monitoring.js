@@ -71,7 +71,7 @@ function renderWaliMonitoring() {
     <div class="card">
       <div class="row-between"><h3 style="margin:0;font-size:16px">${esc(p.nama)}</h3><span class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</span></div>
       <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib selesai</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
-      <div style="margin-bottom:10px"><button class="btn btn-sm btn-outline" onclick="monCertWali('${esc(p.id)}')">${icon('fileText', 14)}<span>Sertifikat</span></button></div>
+      ${(state.user?.role === 'admin' || String(state.settings?.mon_cert_wali_unduh ?? '1') !== '0') ? `<div style="margin-bottom:10px"><button class="btn btn-sm btn-outline" onclick="monCertWali('${esc(p.id)}')">${icon('fileText', 14)}<span>Sertifikat</span></button></div>` : ''}
       ${p.tugas.length ? p.tugas.map((t) => monTaskHtml(t, canEdit)).join('') : renderEmpty('clock', 'Belum ada tugas', 'Tidak ada tugas berlaku pada tanggal ini.')}
     </div>`).join('');
 }
@@ -187,7 +187,7 @@ window.monSubmit = async (ptId, jenis, elId) => {
   }
 };
 
-/* ================= SERTIFIKAT (capaian >= 75% tugas wajib pada periode) ================= */
+/* ================= SERTIFIKAT (capaian tugas wajib pada periode >= ambang di Pengaturan, default 75%) ================= */
 function monCertHtml(c) {
   return `<div class="mon-cert">
     <div class="mon-cert-lembaga">${esc(c.nama_pesantren || 'Portal Wali Santri')}</div>
@@ -198,6 +198,7 @@ function monCertHtml(c) {
     <div class="muted">${esc(c.santri.kelas || '')}${c.santri.nis ? ' · NIS ' + esc(c.santri.nis) : ''}</div>
     <p style="margin:14px 0 0">Atas penyelesaian program <strong>${esc(c.program.nama)}</strong><br/>periode ${esc(c.dari)} s/d ${esc(c.sampai)} dengan capaian <strong>${c.persen}%</strong> (${c.wajib_selesai}/${c.wajib_diharapkan} tugas wajib harian selesai).</p>
     <div class="mon-cert-row"><span>Nomor: ${esc(c.nomor)}</span><span>Diterbitkan ${esc(c.tanggal_terbit)}</span></div>
+    ${c.penandatangan?.nama ? `<div style="margin-top:20px;text-align:right"><div style="font-size:12px;color:#555">${esc(c.penandatangan.jabatan || '')}</div><div style="margin-top:38px;font-weight:700">${esc(c.penandatangan.nama)}</div></div>` : ''}
   </div>`;
 }
 
@@ -449,7 +450,7 @@ function monRekapHtml() {
   if (m.rekapLoading) return head + renderEmpty('clock', 'Memuat rekap', 'Mohon tunggu sebentar.');
   const r = m.rekap;
   if (!r) return head + `<p class="muted" style="font-size:12px">Rekap belum dimuat.</p>`;
-  const rows = r.santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Hari terisi">${s.hari_terisi}</td><td data-label="Wajib selesai">${s.wajib_selesai}/${s.wajib_diharapkan}</td><td data-label="Persentase">${s.persen}%</td><td data-label="Sertifikat">${s.persen >= 75 ? `<button class="btn btn-sm btn-outline" onclick="monCertShow('${esc(r.program.id)}','${esc(s.santri_key)}','${esc(r.dari)}','${esc(r.sampai)}')">${icon('check', 14)}<span>Sertifikat</span></button>` : '<span class="muted">-</span>'}</td></tr>`).join('');
+  const rows = r.santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}<div class="muted" style="font-size:12px">${esc(s.kelas || '-')}</div></td><td data-label="Hari terisi">${s.hari_terisi}</td><td data-label="Wajib selesai">${s.wajib_selesai}/${s.wajib_diharapkan}</td><td data-label="Persentase">${s.persen}%</td><td data-label="Sertifikat">${s.persen >= (r.threshold ?? 75) ? `<button class="btn btn-sm btn-outline" onclick="monCertShow('${esc(r.program.id)}','${esc(s.santri_key)}','${esc(r.dari)}','${esc(r.sampai)}')">${icon('check', 14)}<span>Sertifikat</span></button>` : '<span class="muted">-</span>'}</td></tr>`).join('');
   return head + `
     <p class="muted" style="font-size:12px;margin:0 0 8px">Periode ${esc(r.dari)} s/d ${esc(r.sampai)} - ${r.hari_berlaku} hari berlaku - ${r.santri.length} santri. ${esc(r.catatan || '')}</p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">

@@ -8,7 +8,7 @@ const TOKEN_KEY = 'portalwali_token';
 const state = {
   token: localStorage.getItem(TOKEN_KEY) || '',
   user: null,
-  settings: { nama_pesantren: 'Pondok Pesantren', subjudul: 'Portal Wali Santri Terpadu', logo: '', logo_v: '', logo_icons: '' },
+  settings: { nama_pesantren: 'Pondok Pesantren', subjudul: 'Portal Wali Santri Terpadu', logo: '', logo_v: '', logo_icons: '', mon_cert_min_persen: '75', mon_cert_wali_unduh: '1', mon_cert_penandatangan_nama: '', mon_cert_penandatangan_jabatan: '' },
   features: {}, // peta efektif fitur wali dari server (kunci tidak ada = aktif, kompatibel data lama)
   children: [],
   activeChildId: '',
@@ -2212,6 +2212,12 @@ function renderAdmin() {
         <form id="settings-form">
           <div class="field"><label for="set-nama">Nama Pesantren</label><input class="input" id="set-nama" value="${esc(state.settings.nama_pesantren)}" required /></div>
           <div class="field"><label for="set-sub">Subjudul</label><input class="input" id="set-sub" value="${esc(state.settings.subjudul)}" /></div>
+          <div class="field"><label for="set-cert-min">Ambang Sertifikat Monitoring (%)</label><input class="input" id="set-cert-min" type="number" min="0" max="100" step="1" value="${esc(state.settings.mon_cert_min_persen ?? '75')}" /></div>
+          <div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="set-cert-wali" ${String(state.settings.mon_cert_wali_unduh ?? '1') !== '0' ? 'checked' : ''} /> Wali boleh mengunduh sertifikat anaknya sendiri</label><p class="muted" style="font-size:12px;margin:4px 0 0">Bila dimatikan, sertifikat hanya diterbitkan admin dari rekap Monitoring.</p></div>
+          <div class="grid-2">
+            <div class="field"><label for="set-cert-ttd-nama">Penandatangan Sertifikat (nama)</label><input class="input" id="set-cert-ttd-nama" maxlength="150" value="${esc(state.settings.mon_cert_penandatangan_nama)}" placeholder="Kosongkan bila tanpa tanda tangan" /></div>
+            <div class="field"><label for="set-cert-ttd-jabatan">Jabatan Penandatangan</label><input class="input" id="set-cert-ttd-jabatan" maxlength="100" value="${esc(state.settings.mon_cert_penandatangan_jabatan)}" placeholder="Contoh: Pengasuh" /></div>
+          </div>
           <button class="btn" type="submit">Simpan Pengaturan</button>
         </form>
       </div>
@@ -2416,6 +2422,10 @@ function bindAppEvents() {
           body: {
             nama_pesantren: document.getElementById('set-nama').value,
             subjudul: document.getElementById('set-sub').value,
+            mon_cert_min_persen: document.getElementById('set-cert-min').value,
+            mon_cert_wali_unduh: document.getElementById('set-cert-wali').checked ? '1' : '0',
+            mon_cert_penandatangan_nama: document.getElementById('set-cert-ttd-nama').value,
+            mon_cert_penandatangan_jabatan: document.getElementById('set-cert-ttd-jabatan').value,
           },
         });
         state.settings = res.settings;

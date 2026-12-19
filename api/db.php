@@ -188,6 +188,11 @@ function seedInitialData(PDO $pdo): void {
     $defaults = [
         'nama_pesantren' => 'Pondok Pesantren Ash-Shiddiq',
         'subjudul' => 'Portal Wali Santri Terpadu',
+        /* Setting sertifikat Monitoring (tab Pengaturan): ambang %, izin wali unduh sendiri, penandatangan. */
+        'mon_cert_min_persen' => '75',
+        'mon_cert_wali_unduh' => '1',
+        'mon_cert_penandatangan_nama' => '',
+        'mon_cert_penandatangan_jabatan' => '',
     ];
     // Semua fitur wali default aktif; INSERT OR IGNORE tidak menimpa pilihan admin.
     foreach (array_keys(waliFeatureCatalog()) as $featKey) {

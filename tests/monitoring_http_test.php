@@ -279,6 +279,29 @@ check('sertifikat program tidak ada -> 404', $c === 404, "code=$c");
 [$c] = req('POST', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1'], [], $adm);
 check('sertifikat POST -> 405', $c === 405, "code=$c");
 
+// Setting sertifikat: ambang % dari Pengaturan (admin_settings)
+[$c] = req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '101'], $adm);
+check('setting ambang sertifikat 101 -> 400', $c === 400);
+[$c] = req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '-1'], $adm);
+check('setting ambang sertifikat -1 -> 400', $c === 400);
+[$c, $d] = req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '0', 'mon_cert_penandatangan_nama' => 'K.H. Uji', 'mon_cert_penandatangan_jabatan' => 'Pengasuh'], $adm);
+check('simpan ambang 0 + penandatangan', $c === 200, "code=$c " . json_encode($d));
+[$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t2'], null, $adm);
+check('ambang 0%: santri 0% eligible, threshold 0, penandatangan ikut', $c === 200 && ($d['eligible'] ?? null) === true && ($d['threshold'] ?? -1) === 0 && (($d['penandatangan']['nama'] ?? '') === 'K.H. Uji') && (($d['penandatangan']['jabatan'] ?? '') === 'Pengasuh'), "code=$c " . json_encode($d));
+[$c, $d] = req('GET', 'mon_rekap', ['program_id' => $pid], null, $adm);
+check('rekap membawa threshold dari setting', $c === 200 && ($d['threshold'] ?? -1) === 0);
+
+// Izin wali mengunduh sertifikat sendiri
+req('PUT', 'admin_settings', [], ['mon_cert_wali_unduh' => '0'], $adm);
+[$c] = req('GET', 'mon_certificate', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
+check('wali unduh sertifikat saat setting mati -> 403', $c === 403);
+[$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1'], null, $adm);
+check('admin tetap bisa terbitkan saat wali mati', $c === 200 && !empty($d['eligible']));
+// Kembalikan default (ambang 75, wali boleh) agar sisa suite tidak terpengaruh
+req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '75', 'mon_cert_wali_unduh' => '1'], $adm);
+[$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
+check('wali bisa lagi setelah setting dikembalikan', $c === 200 && !empty($d['eligible']));
+
 // Perubahan konfigurasi tidak boleh mengubah log lama
 [$c, $d] = req('POST', 'mon_program_tasks', [], ['program_id' => $pid, 'task_master_id' => $m2, 'target' => 10, 'satuan' => 'halaman', 'berlaku_mulai' => date('Y-m-d', strtotime('+1 day'))], $adm);
 check('ubah target berlaku besok -> versi baru', $c === 200 && !empty($d['versi_baru']));

@@ -525,6 +525,7 @@ function monRekapApi(string $method): void {
         'jumlah_hari' => $jumlahHari,
         'hari_berlaku' => count($expected),
         'catatan' => 'Hanya tugas wajib berfrekuensi harian yang dihitung.',
+        'threshold' => monCertThreshold(),
         'santri' => $santri,
     ]);
 }
@@ -797,9 +798,20 @@ function monLogsApi(string $method): void {
     send(['list' => $rows]);
 }
 
-/* ---------------- SERTIFIKAT (pencapaian >= 75% tugas wajib harian pada periode) ----------------
- * Admin: params program_id + santri_key (atau child_id). Wali: program_id + child_id miliknya.
- * Hitungan sama persis dengan mon_rekap (tugas wajib harian menurut jadwal berversi). */
+/* Setting sertifikat (tab Pengaturan, app_settings): ambang % default dari konstanta
+ * bila setting kosong/tidak valid; izin wali mengunduh sertifikat anaknya sendiri. */
+function monCertThreshold(): int {
+    $v = trim((string)(getAppSettings()['mon_cert_min_persen'] ?? ''));
+    if ($v === '' || !is_numeric($v)) return MON_CERT_MIN_PERSEN;
+    return max(0, min(100, (int)(float)$v));
+}
+function monCertWaliBolehUnduh(): bool {
+    return (string)(getAppSettings()['mon_cert_wali_unduh'] ?? '1') !== '0';
+}
+
+/* ---------------- SERTIFIKAT (pencapaian tugas wajib harian pada periode >= ambang setting, default 75%) ----------------
+ * Admin: params program_id + santri_key (atau child_id). Wali: program_id + child_id miliknya,
+ * hanya bila setting mon_cert_wali_unduh aktif. Hitungan sama persis dengan mon_rekap. */
 function monCertificateApi(string $method): void {
     if ($method !== 'GET') err('Method not allowed', 405);
     $u = requireAuth();
@@ -813,6 +825,7 @@ function monCertificateApi(string $method): void {
 
     if ($u['role'] === 'wali') {
         guardWaliFeature($u, 'monitoring');
+        if (!monCertWaliBolehUnduh()) err('Sertifikat hanya dapat diterbitkan oleh admin pondok.', 403);
         $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
         $skey = monSantriKey($child);
     } else {
@@ -870,9 +883,10 @@ function monCertificateApi(string $method): void {
     }
     $persen = $totalExpected > 0 ? (int)round($selesai * 100 / $totalExpected) : 0;
     $settings = getAppSettings();
+    $ambang = monCertThreshold();
     send([
-        'eligible' => $totalExpected > 0 && $persen >= MON_CERT_MIN_PERSEN,
-        'threshold' => MON_CERT_MIN_PERSEN,
+        'eligible' => $totalExpected > 0 && $persen >= $ambang,
+        'threshold' => $ambang,
         'persen' => $persen,
         'wajib_selesai' => $selesai,
         'wajib_diharapkan' => $totalExpected,
@@ -883,6 +897,10 @@ function monCertificateApi(string $method): void {
         'program' => $program,
         'santri' => $peserta,
         'nama_pesantren' => trim((string)($settings['nama_pesantren'] ?? '')),
+        'penandatangan' => [
+            'nama' => trim((string)($settings['mon_cert_penandatangan_nama'] ?? '')),
+            'jabatan' => trim((string)($settings['mon_cert_penandatangan_jabatan'] ?? '')),
+        ],
         'nomor' => 'CERT/' . strtoupper(substr(hash('sha256', $pid . '|' . $skey . '|' . $dari . '|' . $sampai), 0, 8)) . '/' . date('Y', strtotime($sampai)),
         'tanggal_terbit' => date('Y-m-d'),
     ]);
