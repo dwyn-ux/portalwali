@@ -97,6 +97,35 @@ check('select dengan 1 opsi -> 400', $c === 400);
 [$c] = req('POST', 'mon_masters', [], ['nama' => 'Aneh', 'kategori' => 'ngawur', 'jenis_input' => 'checkbox'], $adm);
 check('kategori tidak valid -> 400', $c === 400);
 
+// Toggle massal per kategori: satu master ibadah_wajib nonaktif, sisanya aktif default
+[$c, $d] = req('POST', 'mon_masters', [], ['nama' => 'Puasa Uji', 'kategori' => 'ibadah_wajib', 'jenis_input' => 'checkbox', 'aktif' => false], $adm);
+$m1b = $d['id'] ?? '';
+check('buat master ibadah_wajib nonaktif', $c === 200 && $m1b !== '');
+[$c] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => true]);
+check('bulk kategori tanpa token -> 401', $c === 401);
+[$c] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => true], $w1);
+check('bulk kategori oleh wali -> 403', $c === 403);
+[$c] = req('GET', 'mon_masters_bulk_kategori', [], null, $adm);
+check('bulk kategori GET -> 405', $c === 405);
+[$c] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ngawur', 'aktif' => true], $adm);
+check('bulk kategori tidak valid -> 400', $c === 400);
+[$c] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib'], $adm);
+check('bulk tanpa status aktif -> 400', $c === 400);
+[$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => true], $adm);
+check('bulk enable ibadah_wajib', $c === 200 && ($d['ok'] ?? null) === true && ($d['kategori'] ?? '') === 'ibadah_wajib' && ($d['aktif'] ?? -1) === 1 && ($d['jumlah'] ?? 0) >= 1, "code=$c " . json_encode($d));
+[$c, $d] = req('GET', 'mon_masters', [], null, $adm);
+$byId = [];
+foreach (($d['list'] ?? []) as $r) $byId[$r['id']] = (int)($r['aktif'] ?? -1);
+check('bulk enable: kedua master ibadah_wajib aktif', ($byId[$m1] ?? -1) === 1 && ($byId[$m1b] ?? -1) === 1 && ($byId[$m2] ?? -1) === 1);
+[$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => false], $adm);
+check('bulk disable ibadah_wajib', $c === 200 && ($d['aktif'] ?? -1) === 0 && ($d['jumlah'] ?? 0) >= 1, "code=$c " . json_encode($d));
+[$c, $d] = req('GET', 'mon_masters', [], null, $adm);
+$byId = [];
+foreach (($d['list'] ?? []) as $r) $byId[$r['id']] = (int)($r['aktif'] ?? -1);
+check('bulk disable: ibadah_wajib nonaktif, tahfidz tidak terpengaruh', ($byId[$m1] ?? -1) === 0 && ($byId[$m1b] ?? -1) === 0 && ($byId[$m2] ?? -1) === 1);
+[$c, $d] = req('POST', 'mon_masters_bulk_kategori', [], ['kategori' => 'ibadah_wajib', 'aktif' => true], $adm);
+check('bulk enable ulang ibadah_wajib (untuk uji berikutnya)', $c === 200);
+
 [$c, $d] = req('POST', 'mon_program_tasks', [], ['program_id' => $pid, 'task_master_id' => $m1], $adm);
 $pt1 = $d['id'] ?? '';
 check('assign tugas checkbox', $c === 200 && !empty($d['versi_baru']));

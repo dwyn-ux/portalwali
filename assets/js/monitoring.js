@@ -317,14 +317,39 @@ function renderAdminMonitoring() {
       <td data-label="Isi">${p.jumlah_tugas} tugas · ${p.jumlah_santri} santri</td>
       <td data-label="" style="white-space:nowrap"><button class="btn btn-sm btn-outline" onclick="monOpenProgram('${esc(p.id)}')">Kelola</button> <button class="btn btn-sm btn-outline" onclick="monProgramForm('${esc(p.id)}')">${icon('pencil', 14)}</button></td>
     </tr>`).join('');
-  const masterRows = m.masters.map((t) => `
+  /* Master dikelompokkan per kategori; header kelompok punya toggle induk
+     (state parsial = indeterminate) untuk mengaktifkan/nonaktifkan semua tugas kelompok itu sekaligus. */
+  const katUrutan = Object.keys(MON_KAT_LABEL);
+  const masterGroups = new Map();
+  for (const t of m.masters) {
+    if (!masterGroups.has(t.kategori)) masterGroups.set(t.kategori, []);
+    masterGroups.get(t.kategori).push(t);
+  }
+  const katList = [...masterGroups.keys()].sort((a, b) => {
+    const ia = katUrutan.indexOf(a); const ib = katUrutan.indexOf(b);
+    return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || String(MON_KAT_LABEL[a] || a).localeCompare(String(MON_KAT_LABEL[b] || b));
+  });
+  const masterGroupsHtml = katList.map((kat) => {
+    const items = masterGroups.get(kat);
+    const onCount = items.filter((t) => Number(t.aktif)).length;
+    const label = MON_KAT_LABEL[kat] || kat;
+    const rows = items.map((t) => `
     <tr>
       <td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td>
-      <td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td>
       <td data-label="Input">${esc(MON_JENIS_LABEL[t.jenis_input] || t.jenis_input)}</td>
       <td data-label="Aktif"><label class="switch"><input type="checkbox" aria-label="Aktifkan ${esc(t.nama)}" ${Number(t.aktif) ? 'checked' : ''} onchange="monToggleMaster('${esc(t.id)}', this.checked, this)" /><span class="switch-track" aria-hidden="true"></span></label></td>
       <td data-label=""><button class="btn btn-sm btn-outline" onclick="monMasterForm('${esc(t.id)}')">${icon('pencil', 14)}</button></td>
     </tr>`).join('');
+    return `
+    <div style="margin-bottom:14px">
+      <div class="row-between" style="margin-bottom:6px">
+        <strong>${esc(label)} <span class="muted" style="font-weight:400;font-size:12px">(${onCount} dari ${items.length} aktif)</span></strong>
+        <label class="switch"><input type="checkbox" data-mon-kat="${esc(kat)}" data-mon-on="${onCount}" data-mon-total="${items.length}" aria-label="Aktifkan semua tugas ${esc(label)}" ${onCount === items.length ? 'checked' : ''} onchange="monToggleKategori('${esc(kat)}', this.checked, this)" /><span class="switch-track" aria-hidden="true"></span></label>
+      </div>
+      <div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Input</th><th>Aktif</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`;
+  }).join('');
+  setTimeout(monSyncKatSwitches, 0);
   return `
     <div class="card">
       <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Program Monitoring</h3><button class="btn btn-sm" onclick="monProgramForm('')">${icon('plus', 14)}<span>Program Baru</span></button></div>
@@ -333,7 +358,7 @@ function renderAdminMonitoring() {
     ${m.progId ? monProgramDetailHtml() : ''}
     <div class="card">
       <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Master Tugas</h3><button class="btn btn-sm" onclick="monMasterForm('')">${icon('plus', 14)}<span>Master Baru</span></button></div>
-      ${m.masters.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Kategori</th><th>Input</th><th>Aktif</th><th></th></tr></thead><tbody>${masterRows}</tbody></table></div>` : renderEmpty('bookmark', 'Belum ada master tugas', 'Tambahkan tugas seperti Salat Subuh atau Murajaah.')}
+      ${m.masters.length ? masterGroupsHtml : renderEmpty('bookmark', 'Belum ada master tugas', 'Tambahkan tugas seperti Salat Subuh atau Murajaah.')}
     </div>`;
 }
 
@@ -497,6 +522,16 @@ window.monProgramForm = (id) => {
   };
 };
 
+function monSyncKatSwitches() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('input[data-mon-kat]').forEach((el) => {
+    const on = Number(el.dataset.monOn || 0);
+    const total = Number(el.dataset.monTotal || 0);
+    el.checked = total > 0 && on === total;
+    el.indeterminate = on > 0 && on < total;
+  });
+}
+
 window.monToggleMaster = async (id, on, input) => {
   const t = state.mon.masters.find((x) => x.id === id);
   if (!t) return;
@@ -505,9 +540,29 @@ window.monToggleMaster = async (id, on, input) => {
     await apiFetch('mon_masters', { body: { id: t.id, nama: t.nama, kategori: t.kategori, jenis_input: t.jenis_input, target_default: t.target_default ?? '', satuan: t.satuan || '', opsi: t.opsi || [], deskripsi: t.deskripsi || '', aktif: on } });
     t.aktif = on ? 1 : 0;
     toast(on ? 'Tugas diaktifkan.' : 'Tugas dinonaktifkan.', 'ok');
+    render();
   } catch (e) {
     toast(e.message, 'bad');
     if (input) input.checked = !on;
+  }
+  if (input) input.disabled = false;
+};
+
+/* Toggle induk per kategori: aktifkan/nonaktifkan semua master dalam kategori itu sekaligus. */
+window.monToggleKategori = async (kat, on, input) => {
+  const label = MON_KAT_LABEL[kat] || kat;
+  if (input) input.disabled = true;
+  try {
+    const r = await apiFetch('mon_masters_bulk_kategori', { body: { kategori: kat, aktif: on } });
+    for (const t of state.mon.masters) if (t.kategori === kat) t.aktif = on ? 1 : 0;
+    const n = Number(r.jumlah || 0);
+    toast(n === 0
+      ? `Tugas ${label} sudah ${on ? 'aktif semua' : 'nonaktif semua'}.`
+      : `Tugas ${label}: ${n} tugas ${on ? 'diaktifkan' : 'dinonaktifkan'}.`, 'ok');
+    render();
+  } catch (e) {
+    toast(e.message, 'bad');
+    if (input) { input.checked = !on; input.indeterminate = false; }
   }
   if (input) input.disabled = false;
 };

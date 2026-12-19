@@ -2130,6 +2130,8 @@ tr:last-child td {
 }
 .switch input:checked + .switch-track { background: var(--primary); border-color: var(--primary-dark); }
 .switch input:checked + .switch-track::after { transform: translateX(20px); }
+.switch input:indeterminate + .switch-track { background: var(--primary); border-color: var(--primary-dark); opacity: .55; }
+.switch input:indeterminate + .switch-track::after { transform: translateX(10px); }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
 .switch input:disabled { cursor: not-allowed; }
 .switch input:disabled + .switch-track { opacity: .6; }

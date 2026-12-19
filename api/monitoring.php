@@ -40,6 +40,7 @@ function monitoringHandle(string $action, string $method): bool {
     switch ($action) {
         case 'mon_programs': monProgramsApi($method); break;
         case 'mon_masters': monMastersApi($method); break;
+        case 'mon_masters_bulk_kategori': monMastersBulkKategoriApi($method); break;
         case 'mon_program_tasks': monProgramTasksApi($method); break;
         case 'mon_enroll': monEnrollApi($method); break;
         case 'mon_my': monMyApi($method); break;
@@ -150,6 +151,32 @@ function monMastersApi(string $method): void {
         monAudit($u, 'ubah', 'master_tugas', $id, ['nama' => $nama, 'aktif' => $aktif]);
     }
     send(['ok' => true, 'id' => $id]);
+}
+
+/* ---------------- ADMIN: TOGGLE MASTER PER KATEGORI (aktifkan/nonaktifkan semua dalam kategori) ---------------- */
+function monMastersBulkKategoriApi(string $method): void {
+    if ($method !== 'POST') err('Method not allowed', 405);
+    $u = requireAdmin();
+    $b = body();
+    $kategori = (string)($b['kategori'] ?? '');
+    if (!in_array($kategori, MON_KATEGORI, true)) err('Kategori tidak valid.', 400);
+    if (!isset($b['aktif'])) err('Status aktif wajib diisi.', 400);
+    $aktif = $b['aktif'] ? 1 : 0;
+    $now = date('c');
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        // Hanya baris yang statusnya berubah yang disentuh; archived_at mengikuti aturan monMastersApi.
+        $st = $pdo->prepare('UPDATE monitoring_task_masters SET aktif = ?, archived_at = ?, updated_at = ? WHERE kategori = ? AND aktif <> ?');
+        $st->execute([$aktif, $aktif ? null : $now, $now, $kategori, $aktif]);
+        $jumlah = $st->rowCount();
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    monAudit($u, 'bulk_toggle_kategori', 'master_tugas_kategori', $kategori, ['aktif' => $aktif, 'jumlah' => $jumlah]);
+    send(['ok' => true, 'kategori' => $kategori, 'aktif' => $aktif, 'jumlah' => $jumlah]);
 }
 
 /* ---------------- Jadwal efektif (konfigurasi berversi) ---------------- */
