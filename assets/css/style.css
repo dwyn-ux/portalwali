@@ -1159,6 +1159,13 @@ tr:last-child td {
   max-width: 420px;
 }
 
+/* Modal pratinjau dokumen (Kartu Kepulangan / Sertifikat) tampil penuh tanpa terpotong */
+.modal:has(.kk-wrap) {
+  max-width: 720px;
+  max-height: 94vh;
+  padding: 14px;
+}
+
 /* ---------------- Toast ---------------- */
 .toast-container {
   position: fixed;
@@ -1768,6 +1775,12 @@ tr:last-child td {
 
 /* Kartu Kepulangan (pratinjau resmi + cetak) */
 .kk-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle); padding: 10px; }
+
+.kk-wrap .kk-kartu:not(.kk-force-wide) {
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
 
 .kk-kartu {
   width: 640px;
