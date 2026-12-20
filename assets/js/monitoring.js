@@ -13,6 +13,8 @@ const MON_KAT_LABEL = {
 const MON_JENIS_LABEL = { checkbox: 'Ya/Tidak', number: 'Angka', text: 'Catatan', select: 'Pilihan', photo: 'Foto', video: 'Video', target: 'Target' };
 const MON_STATUS_LABEL = { dikirim: 'Sudah dikirim', menunggu_verifikasi: 'Menunggu verifikasi', terverifikasi: 'Terverifikasi', perlu_perbaikan: 'Perlu perbaikan' };
 const MON_PROG_STATUS = { draft: 'Draft', aktif: 'Aktif', selesai: 'Selesai', arsip: 'Arsip' };
+const MON_FREK_LABEL = { harian: 'Tugas Harian', mingguan: 'Tugas Mingguan', bulanan: 'Tugas Bulanan', sekali: 'Sekali Selama Program' };
+const MON_FREK_BADGE = { harian: 'badge-info', mingguan: 'badge-warn', bulanan: 'badge-neutral', sekali: 'badge-ok' };
 
 function monToday() {
   const d = new Date();
@@ -136,11 +138,17 @@ function monTaskHtml(t, canEdit) {
       input = `<div class="muted" style="font-size:12px">Unggah ${esc(MON_JENIS_LABEL[t.jenis_input])} belum tersedia.</div>`;
     }
   }
+  const frekLabel = MON_FREK_LABEL[t.frekuensi] || (t.frekuensi || 'Tugas Harian');
+  const frekCls = MON_FREK_BADGE[t.frekuensi] || 'badge-neutral';
   return `
     <div style="border-top:1px solid var(--border,#e5e7eb);padding:10px 0">
-      <div class="row-between"><strong>${esc(t.nama)}${t.wajib ? '' : ' <span class="muted" style="font-weight:400">(opsional)</span>'}</strong><span class="muted" style="font-size:12px">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}${done ? ' · ✓' : ''}</span></div>
-      ${t.deskripsi ? `<div class="muted" style="font-size:12px">${esc(t.deskripsi)}</div>` : ''}
-      ${t.batas_waktu ? `<div class="muted" style="font-size:12px">Batas waktu ${esc(t.batas_waktu)}</div>` : ''}
+      <div class="row-between"><strong>${esc(t.nama)}</strong><span class="muted" style="font-size:12px">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}${done ? ' · ✓' : ''}</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px">
+        <span class="badge ${frekCls}">${esc(frekLabel)}</span>
+        <span class="badge badge-neutral">${t.wajib ? 'Wajib' : 'Opsional'}</span>
+        ${t.batas_waktu ? `<span class="muted" style="font-size:12px">Batas waktu ${esc(t.batas_waktu)}</span>` : ''}
+      </div>
+      ${t.deskripsi ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(t.deskripsi)}</div>` : ''}
       <div style="margin-top:6px">${input}</div>
       ${logs}
     </div>`;
@@ -401,20 +409,63 @@ function monProgramDetailHtml() {
   if (!prog) return '';
   const taskRows = m.tasks.map((t) => {
     const j = t.jadwal;
-    return `<tr><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(j.frekuensi) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><button class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></td></tr>`;
+    const frekTxt = j ? (MON_FREK_LABEL[j.frekuensi] || j.frekuensi) : '';
+    return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" title="Geser untuk ubah urutan" aria-label="Geser urutan">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><button class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></td></tr>`;
   }).join('');
   const active = m.enroll.filter((e) => e.status === 'aktif');
   return `
     <div class="card card-tahfidz">
       <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">${esc(prog.nama)}</h3><button class="btn btn-sm btn-outline" onclick="state.mon.progId='';render()">Tutup</button></div>
-      <div class="row-between" style="margin-bottom:8px"><strong>Tugas program</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
-      ${m.tasks.length ? `<div class="table-wrap table-responsive"><table><thead><tr><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody>${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}
+      <div class="row-between" style="margin-bottom:4px"><strong>Tugas program</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
+      ${m.tasks.length ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Geser baris (&#8942;&#8942;) ke atas/bawah untuk mengubah urutan tampilan tugas di sisi santri.</p><div class="table-wrap table-responsive"><table><thead><tr><th style="width:32px"></th><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody id="monTasksTbody">${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}
       ${monDashboardHtml()}
       ${monRekapHtml()}
       <div class="row-between" style="margin:16px 0 8px"><strong>Peserta (${active.length} aktif)</strong><button class="btn btn-sm" onclick="monEnrollForm()">${icon('users', 14)}<span>Daftarkan Santri</span></button></div>
       ${active.length ? `<div class="muted" style="font-size:12px">${active.slice(0, 30).map((e) => esc(e.nama_santri) + ' (' + esc(e.kelas || '-') + ')').join(', ')}${active.length > 30 ? ' …' : ''}</div>` : renderEmpty('users', 'Belum ada peserta', 'Daftarkan santri agar wali bisa mengisi mutabaah.')}
     </div>`;
 }
+
+let monDragId = '';
+window.monTaskDragStart = (e) => {
+  const tr = e.currentTarget;
+  monDragId = tr.dataset.ptId || '';
+  tr.classList.add('mon-dragging');
+  if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', monDragId); }
+};
+window.monTaskDragOver = (e) => {
+  e.preventDefault();
+  const tr = e.currentTarget;
+  if (tr.dataset.ptId && tr.dataset.ptId !== monDragId) tr.classList.add('mon-drag-over');
+};
+window.monTaskDragLeave = (e) => { e.currentTarget.classList.remove('mon-drag-over'); };
+window.monTaskDragEnd = (e) => {
+  e.currentTarget.classList.remove('mon-dragging');
+  document.querySelectorAll('#monTasksTbody .mon-drag-over').forEach((el) => el.classList.remove('mon-drag-over'));
+  monDragId = '';
+};
+window.monTaskDrop = async (e) => {
+  e.preventDefault();
+  const target = e.currentTarget;
+  target.classList.remove('mon-drag-over');
+  const targetId = target.dataset.ptId || '';
+  if (!monDragId || !targetId || monDragId === targetId) return;
+  const tasks = state.mon.tasks || [];
+  const fromIdx = tasks.findIndex((t) => t.id === monDragId);
+  const toIdx = tasks.findIndex((t) => t.id === targetId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  const prev = tasks.slice();
+  const [moved] = tasks.splice(fromIdx, 1);
+  tasks.splice(toIdx, 0, moved);
+  render();
+  try {
+    await apiFetch('mon_program_tasks', { method: 'PUT', body: { program_id: state.mon.progId, order: tasks.map((t) => t.id) } });
+    toast('Urutan tugas disimpan.', 'ok');
+  } catch (err) {
+    state.mon.tasks = prev;
+    render();
+    toast(err.message, 'bad');
+  }
+};
 
 async function loadMonDashboard() {
   const m = state.mon;

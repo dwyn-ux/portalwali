@@ -205,6 +205,29 @@ function monProgramTasksApi(string $method): void {
         unset($r);
         send(['list' => $rows, 'frekuensi' => MON_FREKUENSI]);
     }
+    if ($method === 'PUT') {
+        $b = body();
+        $pid = trim((string)($b['program_id'] ?? ''));
+        $order = $b['order'] ?? null;
+        if ($pid === '' || !is_array($order) || !$order) err('program_id dan order wajib diisi.', 400);
+        $st = $pdo->prepare('SELECT id FROM monitoring_programs WHERE id = ? AND deleted_at IS NULL');
+        $st->execute([$pid]);
+        if (!$st->fetch()) err('Program tidak ditemukan.', 404);
+        $now = date('c');
+        $pdo->beginTransaction();
+        try {
+            $upd = $pdo->prepare('UPDATE monitoring_program_tasks SET urutan = ?, updated_at = ? WHERE id = ? AND program_id = ?');
+            foreach (array_values($order) as $idx => $ptId) {
+                $upd->execute([$idx + 1, $now, (string)$ptId, $pid]);
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        monAudit($u, 'urutkan_tugas', 'program', $pid, ['jumlah' => count($order)]);
+        send(['ok' => true]);
+    }
     if ($method !== 'POST') err('Method not allowed', 405);
     $b = body();
     $pid = trim((string)($b['program_id'] ?? ''));
@@ -244,7 +267,8 @@ function monProgramTasksApi(string $method): void {
         'tanggal_selesai' => $ts !== '' ? $ts : null,
     ];
     $aktif = (!isset($b['aktif']) || $b['aktif']) ? 1 : 0;
-    $urutan = (int)($b['urutan'] ?? 0);
+    $hasUrutan = array_key_exists('urutan', $b) && $b['urutan'] !== '' && $b['urutan'] !== null;
+    $urutanInput = $hasUrutan ? (int)$b['urutan'] : null;
     $now = date('c');
 
     $pdo->beginTransaction();
@@ -254,10 +278,18 @@ function monProgramTasksApi(string $method): void {
         $pt = $st->fetch();
         if (!$pt) {
             $ptId = uid('ptk');
+            if ($urutanInput === null) {
+                $mx = $pdo->prepare('SELECT COALESCE(MAX(urutan), 0) FROM monitoring_program_tasks WHERE program_id = ?');
+                $mx->execute([$pid]);
+                $urutan = (int)$mx->fetchColumn() + 1;
+            } else {
+                $urutan = $urutanInput;
+            }
             $pdo->prepare('INSERT INTO monitoring_program_tasks (id, program_id, task_master_id, urutan, aktif, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$ptId, $pid, $mid, $urutan, $aktif, $now, $now]);
         } else {
             $ptId = $pt['id'];
+            $urutan = $urutanInput !== null ? $urutanInput : (int)$pt['urutan'];
             $pdo->prepare('UPDATE monitoring_program_tasks SET urutan = ?, aktif = ?, updated_at = ? WHERE id = ?')->execute([$urutan, $aktif, $now, $ptId]);
         }
 
