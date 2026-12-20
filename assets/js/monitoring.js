@@ -137,8 +137,13 @@ function monTaskHtml(t, canEdit) {
   let input = '';
   if (canEdit) {
     if (t.jenis_input === 'checkbox') {
-      const cur = t.logs[0] && t.logs[0].nilai_bool ? 1 : 0;
-      input = `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${id}" ${cur ? 'checked' : ''} onchange="monSubmit('${esc(t.program_task_id)}','checkbox','${id}')" /> <span>Sudah dikerjakan</span></label>`;
+      const hasVal = t.logs.length > 0;
+      const isYa = hasVal && Number(t.logs[0].nilai_bool) === 1;
+      const isTidak = hasVal && Number(t.logs[0].nilai_bool) === 0;
+      input = `<div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm ${isYa ? '' : 'btn-outline'}" onclick="monSubmitBool('${esc(t.program_task_id)}',true,this)">${isYa ? icon('check', 14) : ''}<span>Ya</span></button>
+        <button type="button" class="btn btn-sm ${isTidak ? 'btn-danger' : 'btn-outline'}" onclick="monSubmitBool('${esc(t.program_task_id)}',false,this)">${isTidak ? icon('x', 14) : ''}<span>Tidak</span></button>
+      </div>`;
     } else if (t.jenis_input === 'number' || t.jenis_input === 'target') {
       input = `<div style="display:flex;gap:6px"><input class="input" id="${id}" type="number" min="0" step="any" placeholder="${t.target !== null ? 'Target ' + t.target : 'Jumlah'}${t.satuan ? ' ' + esc(t.satuan) : ''}" value="${t.logs[0] && t.logs[0].nilai_angka !== null ? esc(t.logs[0].nilai_angka) : ''}" oninput="monDirty(this)" />${saveBtn('number')}</div>`;
     } else if (t.jenis_input === 'text') {
@@ -217,6 +222,22 @@ window.monDirty = (el) => {
     b.disabled = false;
     b.classList.remove('btn-outline');
     b.innerHTML = '<span>Simpan</span>';
+  }
+};
+
+window.monSubmitBool = async (ptId, val, btn) => {
+  const child = activeChild();
+  if (!child) return;
+  if (btn) btn.disabled = true;
+  try {
+    await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: ptId, tanggal: state.mon.tanggal, nilai: Boolean(val) } });
+    toast(val ? 'Tersimpan: Ya.' : 'Tersimpan: Tidak.', 'ok');
+    const my = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
+    state.mon.my = my;
+    render();
+  } catch (e) {
+    toast(e.message, 'bad');
+    if (btn) btn.disabled = false;
   }
 };
 
