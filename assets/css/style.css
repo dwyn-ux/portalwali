@@ -1879,7 +1879,7 @@ tr:last-child td {
 .mon-cert-nama { font-size: 24px; font-weight: 800; margin: 8px 0 4px; border-bottom: 2px solid #111; display: inline-block; padding: 0 20px 4px; }
 .mon-cert-row { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 26px; font-size: 12px; color: #444; }
 .mon-drag-row { transition: background 120ms ease, opacity 120ms ease; }
-.mon-drag-handle { cursor: grab; color: var(--muted); text-align: center; font-weight: 700; letter-spacing: 1px; user-select: none; }
+.mon-drag-handle { cursor: grab; color: var(--muted); text-align: center; font-weight: 700; letter-spacing: 1px; user-select: none; touch-action: none; padding: 8px 10px; }
 .mon-drag-handle:active { cursor: grabbing; }
 .mon-drag-row.mon-dragging { opacity: 0.45; }
 .mon-drag-row.mon-drag-over td { border-top: 2px solid var(--primary); background: var(--primary-tint); }

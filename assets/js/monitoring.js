@@ -468,10 +468,10 @@ function monProgramDetailHtml() {
   const m = state.mon;
   const prog = m.programs.find((p) => p.id === m.progId);
   if (!prog) return '';
-  const taskRows = m.tasks.map((t) => {
+  const taskRows = m.tasks.map((t, idx) => {
     const j = t.jadwal;
     const frekTxt = j ? (MON_FREK_LABEL[j.frekuensi] || j.frekuensi) : '';
-    return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" title="Geser untuk ubah urutan" aria-label="Geser urutan">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><button class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></td></tr>`;
+    return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" data-label="Urutan" title="Geser untuk ubah urutan" aria-label="Geser urutan" ontouchstart="monTaskTouchStart(event)" ontouchmove="monTaskTouchMove(event)" ontouchend="monTaskTouchEnd(event)">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><div style="display:flex;gap:4px;justify-content:flex-end"><button type="button" class="btn btn-sm btn-outline" title="Geser ke atas" ${idx === 0 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',-1)">&#8593;</button><button type="button" class="btn btn-sm btn-outline" title="Geser ke bawah" ${idx === m.tasks.length - 1 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',1)">&#8595;</button><button type="button" class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></div></td></tr>`;
   }).join('');
   const active = m.enroll.filter((e) => e.status === 'aktif');
   return `
@@ -504,15 +504,11 @@ window.monTaskDragEnd = (e) => {
   document.querySelectorAll('#monTasksTbody .mon-drag-over').forEach((el) => el.classList.remove('mon-drag-over'));
   monDragId = '';
 };
-window.monTaskDrop = async (e) => {
-  e.preventDefault();
-  const target = e.currentTarget;
-  target.classList.remove('mon-drag-over');
-  const targetId = target.dataset.ptId || '';
-  if (!monDragId || !targetId || monDragId === targetId) return;
+async function monTaskReorderApply(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
   const tasks = state.mon.tasks || [];
-  const fromIdx = tasks.findIndex((t) => t.id === monDragId);
-  const toIdx = tasks.findIndex((t) => t.id === targetId);
+  const fromIdx = tasks.findIndex((t) => t.id === fromId);
+  const toIdx = tasks.findIndex((t) => t.id === toId);
   if (fromIdx < 0 || toIdx < 0) return;
   const prev = tasks.slice();
   const [moved] = tasks.splice(fromIdx, 1);
@@ -526,6 +522,53 @@ window.monTaskDrop = async (e) => {
     render();
     toast(err.message, 'bad');
   }
+}
+
+window.monTaskMove = (ptId, dir) => {
+  const tasks = state.mon.tasks || [];
+  const idx = tasks.findIndex((t) => t.id === ptId);
+  const toIdx = idx + dir;
+  if (idx < 0 || toIdx < 0 || toIdx >= tasks.length) return;
+  monTaskReorderApply(ptId, tasks[toIdx].id);
+};
+
+let monTouchOverId = '';
+window.monTaskTouchStart = (e) => {
+  const tr = e.currentTarget.closest('tr');
+  if (!tr) return;
+  monDragId = tr.dataset.ptId || '';
+  monTouchOverId = '';
+  tr.classList.add('mon-dragging');
+};
+window.monTaskTouchMove = (e) => {
+  if (!monDragId || !e.touches?.length) return;
+  e.preventDefault();
+  const touch = e.touches[0];
+  const el = document.elementFromPoint(touch.clientX, touch.clientY);
+  const tr = el ? el.closest('#monTasksTbody tr.mon-drag-row') : null;
+  document.querySelectorAll('#monTasksTbody .mon-drag-over').forEach((row) => row.classList.remove('mon-drag-over'));
+  if (tr && tr.dataset.ptId && tr.dataset.ptId !== monDragId) {
+    tr.classList.add('mon-drag-over');
+    monTouchOverId = tr.dataset.ptId;
+  } else {
+    monTouchOverId = '';
+  }
+};
+window.monTaskTouchEnd = () => {
+  document.querySelectorAll('#monTasksTbody .mon-dragging, #monTasksTbody .mon-drag-over').forEach((row) => row.classList.remove('mon-dragging', 'mon-drag-over'));
+  const fromId = monDragId;
+  const toId = monTouchOverId;
+  monDragId = '';
+  monTouchOverId = '';
+  if (fromId && toId) monTaskReorderApply(fromId, toId);
+};
+
+window.monTaskDrop = (e) => {
+  e.preventDefault();
+  const target = e.currentTarget;
+  target.classList.remove('mon-drag-over');
+  const targetId = target.dataset.ptId || '';
+  monTaskReorderApply(monDragId, targetId);
 };
 
 async function loadMonDashboard() {
