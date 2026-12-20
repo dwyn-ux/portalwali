@@ -471,7 +471,7 @@ function monProgramDetailHtml() {
   const taskRows = m.tasks.map((t, idx) => {
     const j = t.jadwal;
     const frekTxt = j ? (MON_FREK_LABEL[j.frekuensi] || j.frekuensi) : '';
-    return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" data-label="Urutan" title="Geser untuk ubah urutan" aria-label="Geser urutan" ontouchstart="monTaskTouchStart(event)" ontouchmove="monTaskTouchMove(event)" ontouchend="monTaskTouchEnd(event)">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><div style="display:flex;gap:4px;justify-content:flex-end"><button type="button" class="btn btn-sm btn-outline" title="Geser ke atas" ${idx === 0 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',-1)">&#8593;</button><button type="button" class="btn btn-sm btn-outline" title="Geser ke bawah" ${idx === m.tasks.length - 1 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',1)">&#8595;</button><button type="button" class="btn btn-sm btn-outline" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button></div></td></tr>`;
+    return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" data-label="Urutan" title="Geser untuk ubah urutan" aria-label="Geser urutan" ontouchstart="monTaskTouchStart(event)" ontouchmove="monTaskTouchMove(event)" ontouchend="monTaskTouchEnd(event)">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><div style="display:flex;gap:4px;justify-content:flex-end"><button type="button" class="btn btn-sm btn-outline" title="Geser ke atas" ${idx === 0 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',-1)">&#8593;</button><button type="button" class="btn btn-sm btn-outline" title="Geser ke bawah" ${idx === m.tasks.length - 1 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',1)">&#8595;</button><button type="button" class="btn btn-sm btn-outline" title="Edit tugas" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button><button type="button" class="btn btn-sm btn-outline" style="color:var(--danger);border-color:var(--danger-border)" title="Hapus dari program" onclick="monDeleteProgramTask('${esc(t.id)}','${esc(t.nama)}')">${icon('trash', 14)}</button></div></td></tr>`;
   }).join('');
   const active = m.enroll.filter((e) => e.status === 'aktif');
   return `
@@ -786,13 +786,22 @@ window.monMasterForm = (id) => {
   };
 };
 
+window.monDeleteProgramTask = async (ptId, nama) => {
+  if (!confirm(`Hapus tugas "${nama}" dari program ini?`)) return;
+  try {
+    await apiFetch('mon_program_tasks', { method: 'DELETE', params: { id: ptId } });
+    toast('Tugas dihapus dari program.', 'ok');
+    loadMonProgramDetail(state.mon.progId);
+  } catch (e) { toast(e.message, 'bad'); }
+};
+
 window.monAssignForm = (masterId) => {
   const m = state.mon;
   const cur = masterId ? m.tasks.find((x) => x.task_master_id === masterId) : null;
   const j = cur?.jadwal || {};
   const masterOpts = m.masters.filter((x) => Number(x.aktif) || x.id === masterId).map((x) => `<option value="${esc(x.id)}" ${x.id === masterId ? 'selected' : ''}>${esc(x.nama)} (${esc(MON_KAT_LABEL[x.kategori] || x.kategori)})</option>`).join('');
   const d = openDialog({ title: cur ? 'Atur Tugas Program' : 'Tambah Tugas ke Program', bodyHtml: `
-    <div class="field"><label>Master tugas</label><select class="input" id="ma_master" ${cur ? 'disabled' : ''}>${masterOpts}</select></div>
+    <div class="field"><label>Master tugas</label><select class="input" id="ma_master">${masterOpts}</select></div>
     <div class="grid-2"><div class="field"><label>Frekuensi</label><select class="input" id="ma_frek">${monOpts({ harian: 'Harian', mingguan: 'Mingguan', bulanan: 'Bulanan', sekali: 'Sekali' }, j.frekuensi || 'harian')}</select></div>
     <div class="field"><label>Target</label><input class="input" id="ma_target" type="number" min="0" step="any" value="${esc(j.target ?? '')}" /></div></div>
     <div class="grid-2"><div class="field"><label>Batas waktu (HH:MM)</label><input class="input" id="ma_bw" placeholder="20:00" value="${esc(j.batas_waktu || '')}" /></div>
@@ -811,7 +820,7 @@ window.monAssignForm = (masterId) => {
   document.getElementById('ma_save').onclick = async () => {
     const g = (i) => document.getElementById(i);
     try {
-      const r = await apiFetch('mon_program_tasks', { body: { program_id: m.progId, task_master_id: cur ? cur.task_master_id : g('ma_master').value, frekuensi: g('ma_frek').value, target: g('ma_target').value, batas_waktu: g('ma_bw').value, berlaku_mulai: g('ma_berlaku').value, tanggal_mulai: g('ma_tm').value, tanggal_selesai: g('ma_ts').value, wajib: g('ma_wajib').checked, perlu_bukti: g('ma_bukti').checked, perlu_verifikasi: g('ma_verif').checked, multi_entry: g('ma_multi').checked, aktif: g('ma_aktif').checked } });
+      const r = await apiFetch('mon_program_tasks', { body: { program_id: m.progId, program_task_id: cur ? cur.id : '', task_master_id: g('ma_master').value, frekuensi: g('ma_frek').value, target: g('ma_target').value, batas_waktu: g('ma_bw').value, berlaku_mulai: g('ma_berlaku').value, tanggal_mulai: g('ma_tm').value, tanggal_selesai: g('ma_ts').value, wajib: g('ma_wajib').checked, perlu_bukti: g('ma_bukti').checked, perlu_verifikasi: g('ma_verif').checked, multi_entry: g('ma_multi').checked, aktif: g('ma_aktif').checked } });
       d.close();
       toast(r.versi_baru ? 'Tugas tersimpan (versi konfigurasi baru).' : 'Tidak ada perubahan konfigurasi.', 'ok');
       loadMonProgramDetail(m.progId);

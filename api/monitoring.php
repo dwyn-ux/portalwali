@@ -228,10 +228,34 @@ function monProgramTasksApi(string $method): void {
         monAudit($u, 'urutkan_tugas', 'program', $pid, ['jumlah' => count($order)]);
         send(['ok' => true]);
     }
+    if ($method === 'DELETE') {
+        $b = body();
+        $ptId = trim((string)($_GET['id'] ?? ($b['id'] ?? '')));
+        if ($ptId === '') err('id tugas program wajib diisi.', 400);
+        $st = $pdo->prepare('SELECT pt.id, pt.program_id, m.nama FROM monitoring_program_tasks pt LEFT JOIN monitoring_task_masters m ON m.id = pt.task_master_id WHERE pt.id = ?');
+        $st->execute([$ptId]);
+        $pt = $st->fetch();
+        if (!$pt) err('Tugas program tidak ditemukan.', 404);
+        $hasLog = $pdo->prepare('SELECT 1 FROM monitoring_logs WHERE program_task_id = ? LIMIT 1');
+        $hasLog->execute([$ptId]);
+        if ($hasLog->fetch()) err('Tugas tidak bisa dihapus karena sudah memiliki riwayat laporan santri. Nonaktifkan tugas melalui menu edit.', 409);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare('DELETE FROM monitoring_task_schedules WHERE program_task_id = ?')->execute([$ptId]);
+            $pdo->prepare('DELETE FROM monitoring_program_tasks WHERE id = ?')->execute([$ptId]);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $e;
+        }
+        monAudit($u, 'hapus_tugas', 'program_task', $ptId, ['program_id' => $pt['program_id'], 'nama' => $pt['nama'] ?? '']);
+        send(['ok' => true]);
+    }
     if ($method !== 'POST') err('Method not allowed', 405);
     $b = body();
     $pid = trim((string)($b['program_id'] ?? ''));
     $mid = trim((string)($b['task_master_id'] ?? ''));
+    $reqPtId = trim((string)($b['program_task_id'] ?? ''));
     $st = $pdo->prepare('SELECT id FROM monitoring_programs WHERE id = ? AND deleted_at IS NULL');
     $st->execute([$pid]);
     if (!$st->fetch()) err('Program tidak ditemukan.', 404);
@@ -273,9 +297,16 @@ function monProgramTasksApi(string $method): void {
 
     $pdo->beginTransaction();
     try {
-        $st = $pdo->prepare('SELECT * FROM monitoring_program_tasks WHERE program_id = ? AND task_master_id = ?');
-        $st->execute([$pid, $mid]);
-        $pt = $st->fetch();
+        if ($reqPtId !== '') {
+            $st = $pdo->prepare('SELECT * FROM monitoring_program_tasks WHERE id = ? AND program_id = ?');
+            $st->execute([$reqPtId, $pid]);
+            $pt = $st->fetch();
+            if (!$pt) err('Tugas program tidak ditemukan.', 404);
+        } else {
+            $st = $pdo->prepare('SELECT * FROM monitoring_program_tasks WHERE program_id = ? AND task_master_id = ?');
+            $st->execute([$pid, $mid]);
+            $pt = $st->fetch();
+        }
         if (!$pt) {
             $ptId = uid('ptk');
             if ($urutanInput === null) {
@@ -289,8 +320,21 @@ function monProgramTasksApi(string $method): void {
                 ->execute([$ptId, $pid, $mid, $urutan, $aktif, $now, $now]);
         } else {
             $ptId = $pt['id'];
+            if ($pt['task_master_id'] !== $mid) {
+                $dup = $pdo->prepare('SELECT 1 FROM monitoring_program_tasks WHERE program_id = ? AND task_master_id = ? AND id != ?');
+                $dup->execute([$pid, $mid, $ptId]);
+                if ($dup->fetch()) err('Master tugas tersebut sudah ada di program ini.', 409);
+                $oldM = $pdo->prepare('SELECT jenis_input FROM monitoring_task_masters WHERE id = ?');
+                $oldM->execute([$pt['task_master_id']]);
+                $oldJenis = (string)$oldM->fetchColumn();
+                if ($oldJenis !== '' && $oldJenis !== (string)$master['jenis_input']) {
+                    $hasLog = $pdo->prepare('SELECT 1 FROM monitoring_logs WHERE program_task_id = ? LIMIT 1');
+                    $hasLog->execute([$ptId]);
+                    if ($hasLog->fetch()) err('Master tugas tidak bisa diganti ke jenis input berbeda karena sudah ada laporan santri.', 409);
+                }
+            }
             $urutan = $urutanInput !== null ? $urutanInput : (int)$pt['urutan'];
-            $pdo->prepare('UPDATE monitoring_program_tasks SET urutan = ?, aktif = ?, updated_at = ? WHERE id = ?')->execute([$urutan, $aktif, $now, $ptId]);
+            $pdo->prepare('UPDATE monitoring_program_tasks SET task_master_id = ?, urutan = ?, aktif = ?, updated_at = ? WHERE id = ?')->execute([$mid, $urutan, $aktif, $now, $ptId]);
         }
 
         $cur = $pdo->prepare('SELECT * FROM monitoring_task_schedules WHERE program_task_id = ? AND aktif = 1 AND berlaku_sampai IS NULL ORDER BY berlaku_mulai DESC, created_at DESC LIMIT 1');
