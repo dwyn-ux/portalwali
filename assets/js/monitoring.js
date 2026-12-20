@@ -75,7 +75,28 @@ function renderWaliMonitoring() {
       <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib hari ini</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
       ${monCertWaliBox(p)}
       ${p.tugas.length ? p.tugas.map((t) => monTaskHtml(t, canEdit)).join('') : renderEmpty('clock', 'Belum ada tugas', 'Tidak ada tugas berlaku pada tanggal ini.')}
+      ${p.tugas.length ? monDaySummaryHtml(p, my, canEdit) : ''}
     </div>`).join('');
+}
+
+function monDaySummaryHtml(p, my, canEdit) {
+  const isToday = my.tanggal === my.hari_ini;
+  const wajibTotal = p.progres.wajib_total || 0;
+  const wajibSelesai = p.progres.wajib_selesai || 0;
+  const wajibDone = wajibTotal > 0 ? wajibSelesai >= wajibTotal : p.tugas.every((t) => t.logs.length > 0);
+  const allDone = p.tugas.every((t) => t.logs.length > 0);
+  if (wajibDone) {
+    return `<div class="alert alert-ok" style="margin-top:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div style="font-size:13px">${icon('check', 16)} <strong>${isToday ? 'Tugas hari ini sudah selesai &amp; tersimpan!' : `Tugas ${esc(my.tanggal)} sudah selesai &amp; tersimpan!`}</strong> ${isToday ? 'Silakan tunggu tugas besok lagi.' : ''}${!allDone ? ' <span class="muted">(Masih ada tugas opsional bila ingin diisi.)</span>' : ''}</div>
+      ${canEdit ? `<button type="button" class="btn btn-sm btn-outline" onclick="monSaveAllDay('${esc(p.id)}', this)">${icon('check', 14)}<span>Simpan Perubahan</span></button>` : ''}
+    </div>`;
+  }
+  if (!canEdit) return '';
+  const sisa = Math.max(0, wajibTotal - wajibSelesai);
+  return `<div style="border-top:1px solid var(--border,#e5e7eb);padding-top:12px;margin-top:8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <span class="muted" style="font-size:12.5px">Masih ada <strong>${sisa}</strong> tugas wajib yang belum selesai.</span>
+    <button type="button" class="btn btn-sm" onclick="monSaveAllDay('${esc(p.id)}', this)">${icon('check', 14)}<span>Simpan Tugas Hari Ini</span></button>
+  </div>`;
 }
 
 function monCertWaliBox(p) {
@@ -215,6 +236,46 @@ window.monSubmit = async (ptId, jenis, elId) => {
   } catch (e) {
     toast(e.message, 'bad');
     if (jenis === 'checkbox') el.checked = !el.checked;
+  }
+};
+
+window.monSaveAllDay = async (progId, btn) => {
+  const my = state.mon.my;
+  const child = activeChild();
+  const prog = my?.programs?.find((p) => p.id === progId);
+  if (!child || !prog) return;
+  const toSave = [];
+  for (const t of prog.tugas) {
+    if (!['number', 'target', 'text', 'select'].includes(t.jenis_input)) continue;
+    const el = document.getElementById('mt_' + t.program_task_id);
+    if (!el) continue;
+    const val = el.value;
+    const wrap = el.closest('div');
+    const rowBtn = wrap ? wrap.querySelector('button') : null;
+    const isDirty = rowBtn && !rowBtn.disabled;
+    const hasLog = t.logs.length > 0;
+    if ((!hasLog && String(val).trim() !== '') || (hasLog && isDirty)) {
+      toSave.push({ ptId: t.program_task_id, nilai: val });
+    }
+  }
+  if (btn) btn.disabled = true;
+  let saved = 0;
+  try {
+    for (const item of toSave) {
+      await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: item.ptId, tanggal: state.mon.tanggal, nilai: item.nilai } });
+      saved++;
+    }
+    const fresh = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
+    state.mon.my = fresh;
+    const fp = fresh.programs?.find((p) => p.id === progId);
+    const doneNow = fp && (fp.progres.wajib_total > 0 ? fp.progres.wajib_selesai >= fp.progres.wajib_total : fp.tugas.every((t) => t.logs.length > 0));
+    if (doneNow) toast('Tugas hari ini selesai & tersimpan! Tunggu tugas besok lagi.', 'ok');
+    else if (saved > 0) toast(`${saved} tugas tersimpan. Lengkapi tugas wajib yang tersisa.`, 'ok');
+    else toast('Belum ada isian baru. Centang atau isi tugas wajib yang tersisa.', 'bad');
+    render();
+  } catch (e) {
+    toast(e.message, 'bad');
+    if (btn) btn.disabled = false;
   }
 };
 
