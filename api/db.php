@@ -68,7 +68,7 @@ function initSchema(PDO $pdo): void {
 
 /* Migration bernomor: file api/migrations/NNN_nama.php mengembalikan array
    pernyataan SQL (portabel SQLite + MySQL). Tiap versi dijalankan sekali dan
-   dicatat di schema_migrations. Hanya menambah tabel baru. */
+   dicatat di schema_migrations. Hanya menambah tabel/kolom baru; data lama tidak diubah. */
 function runMigrations(PDO $pdo): void {
     $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     $pdo->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(100) NOT NULL PRIMARY KEY, applied_at VARCHAR(32) NOT NULL)');

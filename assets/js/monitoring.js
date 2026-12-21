@@ -127,7 +127,7 @@ function monTaskHtml(t, canEdit) {
   const done = t.logs.length > 0;
   const logs = t.logs.map((l) => {
     let v = '';
-    if (t.jenis_input === 'checkbox') v = l.nilai_bool ? 'Ya' : 'Tidak';
+    if (t.jenis_input === 'checkbox') v = (l.nilai_bool ? 'Ya' : 'Tidak') + (!l.nilai_bool && l.alasan ? ` — ${l.alasan}` : '');
     else if (l.nilai_angka !== null) v = `${l.nilai_angka} ${t.satuan || ''}`;
     else if (l.nilai_pilihan) v = l.nilai_pilihan;
     else v = l.nilai_teks || '';
@@ -140,9 +140,18 @@ function monTaskHtml(t, canEdit) {
       const hasVal = t.logs.length > 0;
       const isYa = hasVal && Number(t.logs[0].nilai_bool) === 1;
       const isTidak = hasVal && Number(t.logs[0].nilai_bool) === 0;
-      input = `<div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn btn-sm ${isYa ? '' : 'btn-outline'}" onclick="monSubmitBool('${esc(t.program_task_id)}',true,this)">${isYa ? icon('check', 14) : ''}<span>Ya</span></button>
-        <button type="button" class="btn btn-sm ${isTidak ? 'btn-danger' : 'btn-outline'}" onclick="monSubmitBool('${esc(t.program_task_id)}',false,this)">${isTidak ? icon('x', 14) : ''}<span>Tidak</span></button>
+      const alasanSaved = isTidak ? (t.logs[0].alasan || '') : '';
+      input = `<div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-sm ${isYa ? '' : 'btn-outline'}" onclick="monSubmitBool('${esc(t.program_task_id)}',true,this)">${isYa ? icon('check', 14) : ''}<span>Ya</span></button>
+          <button type="button" class="btn btn-sm ${isTidak ? 'btn-danger' : 'btn-outline'}" onclick="monPilihTidak('${id}',this)">${isTidak ? icon('x', 14) : ''}<span>Tidak</span></button>
+        </div>
+        <div id="${id}_wrap" style="${isTidak ? '' : 'display:none'}">
+          <div style="display:flex;gap:6px;margin-top:8px;align-items:flex-start">
+            <textarea class="input" id="${id}_alasan" rows="2" maxlength="1000" placeholder="Alasan tidak mengerjakan (boleh kosong)">${esc(alasanSaved)}</textarea>
+            <button type="button" class="btn btn-sm btn-danger" onclick="monSubmitBool('${esc(t.program_task_id)}',false,this)"><span>Simpan</span></button>
+          </div>
+        </div>
       </div>`;
     } else if (t.jenis_input === 'number' || t.jenis_input === 'target') {
       input = `<div style="display:flex;gap:6px"><input class="input" id="${id}" type="number" min="0" step="any" placeholder="${t.target !== null ? 'Target ' + t.target : 'Jumlah'}${t.satuan ? ' ' + esc(t.satuan) : ''}" value="${t.logs[0] && t.logs[0].nilai_angka !== null ? esc(t.logs[0].nilai_angka) : ''}" oninput="monDirty(this)" />${saveBtn('number')}</div>`;
@@ -225,12 +234,29 @@ window.monDirty = (el) => {
   }
 };
 
+/* Pilih "Tidak": tampilkan field alasan di bawahnya (belum tersimpan;
+   klik "Simpan" di samping field itu — atau "Simpan Tugas Hari Ini" — untuk mengirim). */
+window.monPilihTidak = (elId, btn) => {
+  const wrap = document.getElementById(elId + '_wrap');
+  const ta = document.getElementById(elId + '_alasan');
+  if (wrap) wrap.style.display = '';
+  if (btn && btn.parentElement) {
+    btn.parentElement.querySelectorAll('button').forEach((b) => {
+      if (b === btn) { b.classList.remove('btn-outline'); b.classList.add('btn-danger'); }
+      else { b.classList.remove('btn-danger'); b.classList.add('btn-outline'); }
+    });
+  }
+  if (ta) ta.focus();
+};
+
 window.monSubmitBool = async (ptId, val, btn) => {
   const child = activeChild();
   if (!child) return;
   if (btn) btn.disabled = true;
+  const alasanEl = document.getElementById('mt_' + ptId + '_alasan');
+  const alasan = !val && alasanEl ? alasanEl.value : '';
   try {
-    await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: ptId, tanggal: state.mon.tanggal, nilai: Boolean(val) } });
+    await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: ptId, tanggal: state.mon.tanggal, nilai: Boolean(val), alasan } });
     toast(val ? 'Tersimpan: Ya.' : 'Tersimpan: Tidak.', 'ok');
     const my = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });
     state.mon.my = my;
@@ -267,6 +293,18 @@ window.monSaveAllDay = async (progId, btn) => {
   if (!child || !prog) return;
   const toSave = [];
   for (const t of prog.tugas) {
+    if (t.jenis_input === 'checkbox') {
+      // "Tidak" yang sedang ditampilkan field alasannya (baru dipilih / diubah alasannya).
+      const aw = document.getElementById('mt_' + t.program_task_id + '_wrap');
+      const at = document.getElementById('mt_' + t.program_task_id + '_alasan');
+      if (!aw || !at || aw.style.display === 'none') continue;
+      const savedTidak = t.logs.length > 0 && Number(t.logs[0].nilai_bool) === 0;
+      const savedAlasan = savedTidak ? (t.logs[0].alasan || '') : null;
+      if (!t.logs.length || (savedTidak && String(at.value) !== String(savedAlasan)) || (!savedTidak && t.logs.length > 0 && Number(t.logs[0].nilai_bool) === 1)) {
+        toSave.push({ ptId: t.program_task_id, nilai: false, alasan: at.value });
+      }
+      continue;
+    }
     if (!['number', 'target', 'text', 'select'].includes(t.jenis_input)) continue;
     const el = document.getElementById('mt_' + t.program_task_id);
     if (!el) continue;
@@ -283,7 +321,7 @@ window.monSaveAllDay = async (progId, btn) => {
   let saved = 0;
   try {
     for (const item of toSave) {
-      await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: item.ptId, tanggal: state.mon.tanggal, nilai: item.nilai } });
+      await apiFetch('mon_submit', { params: { child_id: child.id }, body: { program_task_id: item.ptId, tanggal: state.mon.tanggal, nilai: item.nilai, alasan: item.alasan || '' } });
       saved++;
     }
     const fresh = await apiFetch('mon_my', { params: { child_id: child.id, tanggal: state.mon.tanggal } });

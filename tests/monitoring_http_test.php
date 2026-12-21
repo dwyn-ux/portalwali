@@ -169,6 +169,24 @@ check('wali lain membaca anak orang -> 403', $c === 403);
 check('kirim checkbox', $c === 200 && ($d['status'] ?? '') === 'dikirim', "code=$c");
 [$c, $d] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => false], $w1);
 check('kirim ulang tugas sama = update, bukan ganda', $c === 200);
+// Alasan hanya untuk jawaban Tidak: tersimpan saat Tidak, terhapus saat Ya.
+[$c, $d] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => false, 'alasan' => 'Sedang sakit'], $w1);
+check('kirim Tidak dengan alasan', $c === 200, "code=$c");
+[$c, $d] = req('GET', 'mon_my', ['child_id' => 'chd_t1'], null, $w1);
+$logCb = $d['programs'][0]['tugas'][0]['logs'][0] ?? [];
+check('alasan tampil di mon_my', ($logCb['alasan'] ?? '') === 'Sedang sakit', json_encode($logCb));
+[$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => true, 'alasan' => 'harus dibuang'], $w1);
+check('kirim ulang Ya (alasan ikut dikirim)', $c === 200);
+[$c, $d] = req('GET', 'mon_my', ['child_id' => 'chd_t1'], null, $w1);
+$logCb = $d['programs'][0]['tugas'][0]['logs'][0] ?? [];
+check('jawaban Ya: alasan dibuang backend', empty($logCb['alasan']) && (int)($logCb['nilai_bool'] ?? -1) === 1, json_encode($logCb));
+[$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => false, 'alasan' => '<script>alert(1)</script>Banjir'], $w1);
+[$c, $d] = req('GET', 'mon_my', ['child_id' => 'chd_t1'], null, $w1);
+$logCb = $d['programs'][0]['tugas'][0]['logs'][0] ?? [];
+check('XSS: tag script dibuang dari alasan', strpos((string)($logCb['alasan'] ?? ''), '<script') === false && strpos((string)($logCb['alasan'] ?? ''), 'Banjir') !== false, json_encode($logCb));
+[$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => false], $w1);
+check('kirim Tidak tanpa alasan tetap diterima', $c === 200);
+// Kembalikan ke Tidak (perilaku suite berikutnya tidak bergantung nilai bool, hanya ada log).
 [$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => true], $w2);
 check('wali lain kirim atas anak orang -> 403', $c === 403);
 [$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t2'], ['program_task_id' => $pt1, 'tanggal' => $today, 'nilai' => true], $w2);

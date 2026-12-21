@@ -631,7 +631,7 @@ function monMyApi(string $method): void {
         foreach ($tq->fetchAll() as $t) {
             $sch = monEffectiveSchedule($t['id'], $tanggal);
             if (!$sch) continue;
-            $lq = $pdo->prepare('SELECT id, entry_no, nilai_bool, nilai_angka, nilai_teks, nilai_pilihan, status FROM monitoring_logs WHERE program_task_id = ? AND santri_key = ? AND tanggal = ? ORDER BY entry_no');
+            $lq = $pdo->prepare('SELECT id, entry_no, nilai_bool, nilai_angka, nilai_teks, nilai_pilihan, alasan, status FROM monitoring_logs WHERE program_task_id = ? AND santri_key = ? AND tanggal = ? ORDER BY entry_no');
             $lq->execute([$t['id'], $skey, $tanggal]);
             $logs = $lq->fetchAll();
             if ((int)$sch['wajib'] === 1) { $wajibTotal++; if ($logs) $wajibSelesai++; }
@@ -681,33 +681,36 @@ function monMyApi(string $method): void {
 }
 
 /* ---------------- WALI: KIRIM MUTABAAH ---------------- */
-function monParseValue(string $jenis, $nilai, ?string $opsiJson): array {
-    // Kembalian: [nilai_bool, nilai_angka, nilai_teks, nilai_pilihan]
+function monParseValue(string $jenis, $nilai, ?string $opsiJson, $alasan = null): array {
+    // Kembalian: [nilai_bool, nilai_angka, nilai_teks, nilai_pilihan, alasan]
+    // Alasan hanya untuk tugas checkbox yang dijawab Tidak (opsional, maks 1000 char).
     switch ($jenis) {
         case 'checkbox':
-            return [($nilai === true || $nilai === 1 || $nilai === '1' || $nilai === 'true') ? 1 : 0, null, null, null];
+            $bool = ($nilai === true || $nilai === 1 || $nilai === '1' || $nilai === 'true') ? 1 : 0;
+            $als = $bool === 0 ? monText($alasan, 1000) : '';
+            return [$bool, null, null, null, $als !== '' ? $als : null];
         case 'number':
         case 'target':
             if (!is_numeric($nilai)) err('Nilai harus berupa angka.', 400);
             $n = (float)$nilai;
             if ($n < 0 || $n > 100000) err('Nilai angka di luar batas (0 - 100000).', 400);
-            return [null, $n, null, null];
+            return [null, $n, null, null, null];
         case 'text':
             $t = monText($nilai, 2000);
             if ($t === '') err('Catatan tidak boleh kosong.', 400);
-            return [null, null, $t, null];
+            return [null, null, $t, null, null];
         case 'select':
             $opsi = json_decode((string)$opsiJson, true) ?: [];
             if (!in_array((string)$nilai, $opsi, true)) err('Pilihan tidak valid.', 400);
-            return [null, null, null, (string)$nilai];
+            return [null, null, null, (string)$nilai, null];
         case 'photo':
         case 'video':
             // Nilai kosong; bukti (foto/video) diupload lewat aksi mon_evidence.
-            return [null, null, null, null];
+            return [null, null, null, null, null];
         default:
             err('Jenis input tidak dikenal.', 400);
     }
-    return [null, null, null, null];
+    return [null, null, null, null, null];
 }
 
 function monSubmitApi(string $method): void {
@@ -744,7 +747,7 @@ function monSubmitApi(string $method): void {
     $sch = monEffectiveSchedule($ptId, $tanggal);
     if (!$sch) err('Tugas tidak berlaku pada tanggal tersebut.', 400);
 
-    [$vBool, $vAngka, $vTeks, $vPilih] = monParseValue((string)$t['jenis_input'], $b['nilai'] ?? null, $t['opsi_json']);
+    [$vBool, $vAngka, $vTeks, $vPilih, $vAlasan] = monParseValue((string)$t['jenis_input'], $b['nilai'] ?? null, $t['opsi_json'], $b['alasan'] ?? null);
     $status = ((int)$sch['perlu_verifikasi'] === 1) ? 'menunggu_verifikasi' : 'dikirim';
     $now = date('c');
 
@@ -762,17 +765,17 @@ function monSubmitApi(string $method): void {
     $ex = $q->fetch();
     if ($ex) {
         if ($ex['status'] === 'terverifikasi') err('Laporan sudah terverifikasi dan tidak bisa diubah.', 409);
-        $pdo->prepare('UPDATE monitoring_logs SET schedule_id = ?, nilai_bool = ?, nilai_angka = ?, nilai_teks = ?, nilai_pilihan = ?, target_snapshot = ?, satuan_snapshot = ?, status = ?, submitted_by = ?, submitted_at = ?, updated_at = ? WHERE id = ?')
-            ->execute([$sch['id'], $vBool, $vAngka, $vTeks, $vPilih, $sch['target'], $sch['satuan'], $status, $u['id'], $now, $now, $ex['id']]);
+        $pdo->prepare('UPDATE monitoring_logs SET schedule_id = ?, nilai_bool = ?, nilai_angka = ?, nilai_teks = ?, nilai_pilihan = ?, alasan = ?, target_snapshot = ?, satuan_snapshot = ?, status = ?, submitted_by = ?, submitted_at = ?, updated_at = ? WHERE id = ?')
+            ->execute([$sch['id'], $vBool, $vAngka, $vTeks, $vPilih, $vAlasan, $sch['target'], $sch['satuan'], $status, $u['id'], $now, $now, $ex['id']]);
         $logId = $ex['id'];
         $aksi = 'ubah_laporan';
     } else {
         $logId = uid('log');
-        $pdo->prepare('INSERT INTO monitoring_logs (id, program_id, program_task_id, schedule_id, santri_key, tanggal, entry_no, nilai_bool, nilai_angka, nilai_teks, nilai_pilihan, task_nama, kategori, jenis_input, target_snapshot, satuan_snapshot, status, submitted_by, submitted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$logId, $t['program_id'], $ptId, $sch['id'], $skey, $tanggal, $entry, $vBool, $vAngka, $vTeks, $vPilih, $t['nama'], $t['kategori'], $t['jenis_input'], $sch['target'], $sch['satuan'], $status, $u['id'], $now, $now, $now]);
+        $pdo->prepare('INSERT INTO monitoring_logs (id, program_id, program_task_id, schedule_id, santri_key, tanggal, entry_no, nilai_bool, nilai_angka, nilai_teks, nilai_pilihan, alasan, task_nama, kategori, jenis_input, target_snapshot, satuan_snapshot, status, submitted_by, submitted_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$logId, $t['program_id'], $ptId, $sch['id'], $skey, $tanggal, $entry, $vBool, $vAngka, $vTeks, $vPilih, $vAlasan, $t['nama'], $t['kategori'], $t['jenis_input'], $sch['target'], $sch['satuan'], $status, $u['id'], $now, $now, $now]);
         $aksi = 'kirim_laporan';
     }
-    monAudit($u, $aksi, 'log', $logId, ['santri_key' => $skey, 'tanggal' => $tanggal, 'tugas' => $t['nama']]);
+    monAudit($u, $aksi, 'log', $logId, ['santri_key' => $skey, 'tanggal' => $tanggal, 'tugas' => $t['nama'], 'nilai_bool' => $vBool, 'alasan' => $vAlasan]);
     send(['ok' => true, 'id' => $logId, 'status' => $status, 'entry_no' => $entry]);
 }
 
