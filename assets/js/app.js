@@ -14,6 +14,7 @@ const state = {
   activeChildId: '',
   isDefaultAdminPass: false,
   tab: 'beranda', // wali: beranda | tahfidz | keuangan | akun ; admin: sync | wali | settings | preview
+  settingsView: 'fitur', // seksi Pengaturan admin: fitur | tampilan | sertifikat | keamanan
   tahfidzSub: 'hafalan', // hafalan | tahsin | murojaah | mutqin | kehadiran | catatan
   tahfidzOpen: false, // false: grid Menu Tahfidz saja; true: isi submenu saja (grid hilang)
   keuOpen: false, // false: grid Menu Keuangan saja; true: isi submenu saja (grid hilang)
@@ -2154,15 +2155,54 @@ window.toggleWaliFeature = async (key, on, input) => {
   }
 };
 
+/* Panel navigasi admin: menu dikelompokkan per urusan, bukan satu baris pil
+   yang maknanya mirip-mirip. Di HP panel ini menjadi strip horizontal. */
+const ADMIN_NAV_GROUPS = [
+  { label: 'Kelola Santri', items: [
+    ['sync', 'sync', 'Sinkronisasi Santri', 'Samakan data Tahfidzku & Keuangan'],
+    ['wali', 'users', 'Akun Wali', 'Login wali & anak terhubung'],
+  ] },
+  { label: 'Program & Pantauan', items: [
+    ['monitoring', 'target', 'Monitoring Santri', 'Program, tugas, dashboard & grafik'],
+  ] },
+  { label: 'Sistem', items: [
+    ['settings', 'settings', 'Pengaturan', 'Fitur wali, tampilan & keamanan'],
+  ] },
+];
+const ADMIN_PAGE_META = {
+  sync: ['Sinkronisasi Santri', 'Cocokkan santri dari Tahfidzku & Keuangan berdasarkan NIS, lalu buat akun wali dari santri yang tercentang.'],
+  wali: ['Akun Wali', 'Kelola login wali, kata sandi, dan anak yang terhubung ke tiap akun. Tombol Lihat membuka pratinjau tampilan wali untuk anak itu.'],
+  monitoring: ['Monitoring Santri', 'Kelola program & master tugas. Pantau isian santri lewat dashboard, grafik, dan rekap di dalam detail program.'],
+  settings: ['Pengaturan', 'Atur per seksi: fitur yang tampil untuk wali, tampilan portal, sertifikat, dan keamanan admin.'],
+};
+function adminNavBadge(id) {
+  if (id === 'sync' && state.adminSync) {
+    const n = (state.adminSync.matches || []).filter((r) => !r.already_linked).length;
+    return n > 0 ? `<span class="badge badge-warn admin-nav-badge" title="Santri belum terhubung">${n}</span>` : '';
+  }
+  if (id === 'wali') return state.adminWaliList.length ? `<span class="badge badge-info admin-nav-badge">${state.adminWaliList.length}</span>` : '';
+  if (id === 'monitoring') return state.mon?.programs?.length ? `<span class="badge badge-info admin-nav-badge">${state.mon.programs.length}</span>` : '';
+  if (id === 'settings') return state.updateReady ? `<span class="badge badge-warn admin-nav-badge">Update</span>` : '';
+  return '';
+}
+function renderAdminPanel() {
+  return `
+  <div class="admin-panel-title">${icon('layoutGrid', 17)}<span>Panel Admin</span></div>
+  <div class="admin-panel-sub">Pilih urusan di bawah. Isinya satu halaman penuh di kanan.</div>
+  ${ADMIN_NAV_GROUPS.map((g) => `
+    <div class="admin-nav-group">
+      <div class="admin-nav-group-label">${esc(g.label)}</div>
+      ${g.items.map(([id, ico, label, desc]) => `
+        <button type="button" class="admin-nav-item ${state.tab === id ? 'active' : ''}" aria-current="${state.tab === id ? 'page' : 'false'}" onclick="switchAdminTab('${id}')">
+          <span class="admin-nav-ico">${icon(ico, 18)}</span>
+          <span class="admin-nav-txt"><span class="admin-nav-label">${esc(label)}</span><span class="admin-nav-desc">${esc(desc)}</span></span>
+          ${adminNavBadge(id)}
+        </button>`).join('')}
+    </div>`).join('')}
+  ${state.updateReady ? `<div class="admin-panel-foot"><button type="button" class="btn btn-sm btn-block" onclick="resetAppCache()">${icon('download', 14)}<span>Update Aplikasi</span></button></div>` : ''}`;
+}
+
 function renderAdmin() {
-  const subTabs = `
-    <div class="subtabs">
-      <button class="subtab ${state.tab === 'sync' ? 'active' : ''}" onclick="switchAdminTab('sync')">${icon('sync', 15)}<span>Sinkronisasi Santri</span></button>
-      <button class="subtab ${state.tab === 'wali' ? 'active' : ''}" onclick="switchAdminTab('wali')">${icon('users', 15)}<span>Akun Wali (${state.adminWaliList.length})</span></button>
-      <button class="subtab ${state.tab === 'monitoring' ? 'active' : ''}" onclick="switchAdminTab('monitoring')">${icon('target', 15)}<span>Monitoring</span></button>
-      <button class="subtab ${state.tab === 'settings' ? 'active' : ''}" onclick="switchAdminTab('settings')">${icon('settings', 15)}<span>Pengaturan</span></button>
-    </div>
-  `;
 
   const warnBanner = state.isDefaultAdminPass
     ? `<div class="alert alert-warn">${icon('alert', 16)}<span>Keamanan: Anda masih memakai kata sandi bawaan admin. Segera ubah di tab <strong>Pengaturan</strong>.</span></div>`
@@ -2300,7 +2340,12 @@ function renderAdmin() {
       </div>`;
   } else if (state.tab === 'settings') {
     const logoKustomAktif = String(state.settings.logo || '').trim() !== '';
-    body = `
+    const sv = state.settingsView || 'fitur';
+    const setTabs = `<div class="subtabs admin-subtabs" role="tablist" aria-label="Seksi pengaturan">
+      ${[['fitur', 'layers', 'Fitur Wali'], ['tampilan', 'building', 'Tampilan Portal'], ['sertifikat', 'fileText', 'Sertifikat'], ['keamanan', 'lock', 'Keamanan & Update']].map(([k, ico, lbl]) => `<button type="button" role="tab" aria-selected="${sv === k}" class="subtab ${sv === k ? 'active' : ''}" onclick="switchSettingsView('${k}')">${icon(ico, 15)}<span>${lbl}</span></button>`).join('')}
+    </div>`;
+    body = setTabs + `
+      <div ${sv === 'tampilan' ? '' : 'hidden'}>
       <div class="card card-akun">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('building', 16)}</span><span>Identitas Portal</span></h2></div>
         <form id="settings-form">
@@ -2309,6 +2354,8 @@ function renderAdmin() {
           <button class="btn" type="submit">Simpan Pengaturan</button>
         </form>
       </div>
+      </div>
+      <div ${sv === 'sertifikat' ? '' : 'hidden'}>
       <div class="card card-akun">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('fileText', 16)}</span><span>Sertifikat Monitoring</span></h2></div>
         <p class="muted" style="font-size:13px;margin:0 0 10px">Atur sertifikat penyelesaian program Monitoring: ambang capaian minimum, izin wali mengunduh sertifikat anaknya sendiri, dan penandatangan yang tampil pada sertifikat.</p>
@@ -2326,7 +2373,11 @@ function renderAdmin() {
           <p class="muted" style="font-size:12px;margin:8px 0 0">Pratinjau memakai isian form saat ini (boleh sebelum disimpan) dengan data contoh — nama santri, program, dan capaian di pratinjau bukan data asli.</p>
         </form>
       </div>
+      </div>
+      <div ${sv === 'fitur' ? '' : 'hidden'}>
       ${renderSettingsFeaturesCard()}
+      </div>
+      <div ${sv === 'tampilan' ? '' : 'hidden'}>
       <div class="card card-akun">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('image', 16)}</span><span>Logo &amp; Ikon Aplikasi</span></h2></div>
         <div class="logo-row">
@@ -2354,6 +2405,8 @@ function renderAdmin() {
           </div>
         </form>
       </div>
+      </div>
+      <div ${sv === 'keamanan' ? '' : 'hidden'}>
       <div class="card card-keuangan">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('lock', 16)}</span><span>Ganti Kata Sandi Admin</span></h2></div>
         <form id="pwd-form">
@@ -2369,10 +2422,16 @@ function renderAdmin() {
         <button type="button" class="btn" onclick="resetAppCache()">${icon('download', 15)}<span>Update Aplikasi</span></button>`
         : `<p class="muted" style="font-size:13px;margin:0 0 12px">Aplikasi sudah versi terbaru. Peringatan <strong>Update</strong> akan muncul otomatis setiap ada perubahan aplikasi (rilis baru).</p>
         <button type="button" class="btn btn-outline" onclick="checkAppUpdate()">${icon('refresh', 15)}<span>Periksa Pembaruan</span></button>`}
+      </div>
       </div>`;
   }
 
-  return warnBanner + subTabs + body;
+  const meta = ADMIN_PAGE_META[state.tab];
+  const pageHead = meta ? `<div class="admin-page-head"><h2>${esc(meta[0])}</h2><p>${esc(meta[1])}</p></div>` : '';
+  return warnBanner + `<div class="admin-layout">
+    <aside class="admin-panel" aria-label="Menu admin">${renderAdminPanel()}</aside>
+    <section class="admin-main">${pageHead}${body}</section>
+  </div>`;
 }
 
 function renderBottomNav() {
@@ -2405,6 +2464,7 @@ function render() {
   }
 
   const isAdmin = state.user.role === 'admin';
+  document.body.classList.toggle('is-admin', isAdmin);
   let main = '';
   if (isAdmin) {
     main = renderAdmin();
@@ -3045,10 +3105,13 @@ window.switchAdminTab = (t) => {
   state.tab = t;
   state.previewChild = null;
   render();
+  window.scrollTo({ top: 0 });
   if (t === 'sync' && !state.adminSync) loadAdminSync();
   if (t === 'wali') loadAdminWali();
   if (t === 'monitoring' && typeof loadAdminMon === 'function') loadAdminMon();
 };
+
+window.switchSettingsView = (v) => { state.settingsView = v; render(); };
 
 window.previewChildPortal = async (childObj) => {
   state.previewChild = childObj;
