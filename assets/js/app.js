@@ -44,6 +44,7 @@ const WALI_FEATURES = [
   { k: 'tahfidz', label: 'Tab & Menu Tahfidz', group: 'Modul Utama' },
   { k: 'keuangan', label: 'Tab & Menu Keuangan', group: 'Modul Utama' },
   { k: 'monitoring', label: 'Tab & Menu Monitoring Santri', desc: 'Mutabaah harian santri yang diisi wali', group: 'Modul Utama' },
+  { k: 'monitoring_grafik', label: 'Grafik Perkembangan Monitoring', desc: 'Grafik harian & per tugas anak sendiri di sisi wali', group: 'Menu Monitoring', parent: 'monitoring' },
   { k: 'beranda_saldo', label: 'Saldo di Beranda', desc: 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_tagihan', label: 'Tagihan Bulan Berjalan di Beranda', desc: 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_ringkasan_tahfidz', label: 'Ringkasan Tahfidz di Beranda', group: 'Beranda', parent: 'tahfidz' },
@@ -490,6 +491,7 @@ async function selectChild(childId) {
   if (state.tab === 'beranda') await loadOverview();
   else if (state.tab === 'tahfidz') await loadTahfidz();
   else if (state.tab === 'keuangan') await loadKeuangan();
+  else if (state.tab === 'monitoring' && typeof loadMonMy === 'function') await loadMonMy();
 }
 
 async function loadOverview() {
@@ -2106,7 +2108,7 @@ function renderWaliAkun() {
    nilai anaknya sendiri tidak berubah, jadi saat induk dihidupkan lagi
    anak kembali seperti sebelumnya. */
 function renderSettingsFeaturesCard() {
-  const groups = ['Modul Utama', 'Beranda', 'Menu Tahfidz', 'Menu Keuangan'];
+  const groups = ['Modul Utama', 'Beranda', 'Menu Tahfidz', 'Menu Keuangan', 'Menu Monitoring'];
   const groupHtml = groups.map((g) => {
     const rows = WALI_FEATURES.filter((f) => f.group === g).map((f) => {
       const parentOff = f.parent ? !featureRawOn(f.parent) : false;
@@ -3025,6 +3027,7 @@ window.refreshCurrent = () => {
     if (state.tab === 'beranda') loadOverview();
     else if (state.tab === 'tahfidz') loadTahfidz();
     else if (state.tab === 'keuangan') loadKeuangan();
+    else if (state.tab === 'monitoring' && typeof loadMonMy === 'function') loadMonMy();
     else if (state.tab === 'akun') loadKeuangan('kepulangan');
   };
   apiFetch('me').then((me) => {
@@ -3033,6 +3036,7 @@ window.refreshCurrent = () => {
     state.features = me.features || state.features;
     if (state.tab === 'tahfidz' && !featureOn('tahfidz')) state.tab = 'beranda';
     if (state.tab === 'keuangan' && !featureOn('keuangan')) state.tab = 'beranda';
+    if (state.tab === 'monitoring' && !featureOn('monitoring')) state.tab = 'beranda';
     muatUlang();
   }).catch(muatUlang);
 };

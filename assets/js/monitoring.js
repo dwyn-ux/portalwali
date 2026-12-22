@@ -4,7 +4,7 @@
    openDialog, renderEmpty, render dari app.js.
    ============================================================ */
 
-state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null };
+state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null, view: 'mutabaah', grafik: null, grafikTab: 'harian', grafikDari: '', grafikSampai: '', grafikProgId: '', grafikChildId: '', grafikLoading: false, grafikError: '' };
 
 const MON_KAT_LABEL = {
   ibadah_wajib: 'Ibadah Wajib', ibadah_sunnah: 'Ibadah Sunnah', ramadhan: 'Ramadhan', tahfidz: "Tahfidz Al-Qur'an",
@@ -31,6 +31,178 @@ function monOpts(map, sel) {
   return Object.entries(map).map(([k, v]) => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
 }
 
+/* ================= GRAFIK PERKEMBANGAN =================
+   Metrik (dari mon_grafik): persen tugas wajib harian yang selesai.
+   Harian digambar sebagai grafik garis SVG (persen hari itu + kumulatif);
+   per kelas / per santri / per tugas sebagai bar horizontal HTML.
+   Setiap grafik selalu disertai tabel datanya di bawahnya. */
+const MON_GRAFIK_TABS = [
+  ['harian', 'Harian'],
+  ['per_kelas', 'Per Kelas'],
+  ['per_santri', 'Per Santri'],
+  ['per_tugas', 'Per Tugas'],
+];
+
+function monChartLineHtml(harian) {
+  if (!harian.length) return renderEmpty('trending', 'Belum ada data harian', 'Tidak ada tugas wajib harian yang berlaku pada rentang ini.');
+  const W = 640, H = 260, padL = 38, padR = 14, padT = 14, padB = 34;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const x = (i) => padL + (harian.length === 1 ? plotW / 2 : (i * plotW) / (harian.length - 1));
+  const y = (v) => padT + plotH - (Math.max(0, Math.min(100, Number(v) || 0)) / 100) * plotH;
+  const grid = [0, 25, 50, 75, 100].map((v) => `<line x1="${padL}" y1="${y(v)}" x2="${W - padR}" y2="${y(v)}" stroke="var(--border)" stroke-width="1"/><text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}%</text>`).join('');
+  const labelIdx = new Set();
+  const step = Math.max(1, Math.ceil(harian.length / 6));
+  harian.forEach((d, i) => { if (i % step === 0 || i === harian.length - 1) labelIdx.add(i); });
+  const xLabels = harian.map((d, i) => labelIdx.has(i) ? `<text x="${x(i)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${esc(String(d.tanggal).slice(5))}</text>` : '').join('');
+  const line = (key, stroke, dash) => {
+    const pts = harian.map((d, i) => `${x(i).toFixed(1)},${y(d[key]).toFixed(1)}`).join(' ');
+    const dots = harian.map((d, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(d[key]).toFixed(1)}" r="3.2" fill="${stroke}"><title>${esc(d.tanggal)}: ${esc(d.persen)}% hari itu, ${esc(d.kumulatif_persen)}% kumulatif (${esc(d.selesai)}/${esc(d.diharapkan)})</title></circle>`).join('');
+    return (harian.length > 1 ? `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="2.4" ${dash ? 'stroke-dasharray="6 4"' : ''} stroke-linejoin="round"/>` : '') + dots;
+  };
+  return `<div class="mon-chart">
+    <div class="mon-chart-legend"><span><span class="mon-swatch mon-swatch-line"></span> Persen hari itu</span><span><span class="mon-swatch mon-swatch-dash"></span> Kumulatif</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Grafik garis persen penyelesaian tugas wajib harian" class="mon-chart-svg">${grid}${line('persen', 'var(--primary)', false)}${line('kumulatif_persen', 'var(--accent)', true)}${xLabels}</svg>
+  </div>`;
+}
+
+function monChartBarHtml(items, limit) {
+  const all = items || [];
+  if (!all.length) return renderEmpty('trending', 'Belum ada data', 'Tidak ada tugas wajib harian yang berlaku pada rentang ini.');
+  const shown = limit && all.length > limit ? all.slice(0, limit) : all;
+  const note = shown.length < all.length ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Menampilkan ${shown.length} teratas dari ${all.length}. Semua data ada di tabel bawah.</p>` : '';
+  const rows = shown.map((r) => {
+    const pct = Math.max(0, Math.min(100, Number(r.persen) || 0));
+    return `<div class="mon-bar-row" title="${esc(r.label)}: ${pct}% (${esc(r.selesai)}/${esc(r.diharapkan)})">
+      <span class="mon-bar-label">${esc(r.label)}</span>
+      <span class="mon-bar-track"><span class="mon-bar-fill" style="width:${pct}%"></span></span>
+      <span class="mon-bar-value">${pct}%</span>
+    </div>`;
+  }).join('');
+  return note + `<div class="mon-chart-bars">${rows}</div>`;
+}
+
+function monGrafikTabsHtml(tabs) {
+  const m = state.mon;
+  return `<div class="subtabs" role="tablist" aria-label="Jenis grafik perkembangan">${tabs.map(([k, lbl]) => `<button type="button" role="tab" aria-selected="${m.grafikTab === k}" class="subtab ${m.grafikTab === k ? 'active' : ''}" onclick="monSetGrafikTab('${esc(k)}')">${esc(lbl)}</button>`).join('')}</div>`;
+}
+
+function monGrafikIsiHtml(g, tabs) {
+  const m = state.mon;
+  const r = g.ringkasan || {};
+  const stat = (label, val) => `<div class="stat-box stat-emerald"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(val)}</div></div>`;
+  const headStats = `<div class="grid-2" style="margin-bottom:12px">${stat('Capaian periode', `${r.persen ?? 0}%`)}${stat('Tugas selesai', `${r.selesai ?? 0}/${r.diharapkan ?? 0}`)}${stat('Peserta dihitung', r.peserta_total ?? 0)}${stat('Hari berlaku', r.hari_berlaku ?? 0)}</div>
+    <p class="muted" style="font-size:12px;margin:0 0 10px">${esc(g.catatan || '')} Periode ${esc(g.dari)} s/d ${esc(g.sampai)}.</p>`;
+  let body = '';
+  if (m.grafikTab === 'harian') {
+    body = monChartLineHtml(g.harian || []) + ((g.harian || []).length ? `<div class="table-wrap table-responsive" style="margin-top:10px"><table><thead><tr><th>Tanggal</th><th>Selesai</th><th>Diharapkan</th><th>Hari itu</th><th>Kumulatif</th></tr></thead><tbody>${g.harian.map((d) => `<tr><td data-label="Tanggal">${esc(d.tanggal)}</td><td data-label="Selesai">${esc(d.selesai)}</td><td data-label="Diharapkan">${esc(d.diharapkan)}</td><td data-label="Hari itu">${esc(d.persen)}%</td><td data-label="Kumulatif">${esc(d.kumulatif_persen)}%</td></tr>`).join('')}</tbody></table></div>` : '');
+  } else if (m.grafikTab === 'per_kelas') {
+    body = monChartBarHtml((g.per_kelas || []).map((k) => ({ label: k.kelas, persen: k.persen, selesai: k.selesai, diharapkan: k.diharapkan }))) + ((g.per_kelas || []).length ? `<div class="table-wrap table-responsive" style="margin-top:10px"><table><thead><tr><th>Kelas</th><th>Santri</th><th>Selesai</th><th>Diharapkan</th><th>Persentase</th></tr></thead><tbody>${g.per_kelas.map((k) => `<tr><td data-label="Kelas">${esc(k.kelas)}</td><td data-label="Santri">${esc(k.santri)}</td><td data-label="Selesai">${esc(k.selesai)}</td><td data-label="Diharapkan">${esc(k.diharapkan)}</td><td data-label="Persentase">${esc(k.persen)}%</td></tr>`).join('')}</tbody></table></div>` : '');
+  } else if (m.grafikTab === 'per_santri') {
+    body = monChartBarHtml((g.per_santri || []).map((s) => ({ label: `${s.nama_santri} (${s.kelas || '-'})`, persen: s.persen, selesai: s.selesai, diharapkan: s.diharapkan })), 15) + ((g.per_santri || []).length ? `<div class="table-wrap table-responsive" style="margin-top:10px"><table><thead><tr><th>Santri</th><th>Kelas</th><th>Hari terisi</th><th>Selesai</th><th>Diharapkan</th><th>Persentase</th></tr></thead><tbody>${g.per_santri.map((s) => `<tr><td data-label="Santri">${esc(s.nama_santri)}</td><td data-label="Kelas">${esc(s.kelas || '-')}</td><td data-label="Hari terisi">${esc(s.hari_terisi)}</td><td data-label="Selesai">${esc(s.selesai)}</td><td data-label="Diharapkan">${esc(s.diharapkan)}</td><td data-label="Persentase">${esc(s.persen)}%</td></tr>`).join('')}</tbody></table></div>` : '');
+  } else if (m.grafikTab === 'per_tugas') {
+    body = monChartBarHtml((g.per_tugas || []).map((t) => ({ label: t.nama, persen: t.persen, selesai: t.selesai, diharapkan: t.diharapkan }))) + ((g.per_tugas || []).length ? `<div class="table-wrap table-responsive" style="margin-top:10px"><table><thead><tr><th>Tugas</th><th>Kategori</th><th>Hari berlaku</th><th>Selesai</th><th>Diharapkan</th><th>Persentase</th></tr></thead><tbody>${g.per_tugas.map((t) => `<tr><td data-label="Tugas">${esc(t.nama)}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Hari berlaku">${esc(t.hari_berlaku)}</td><td data-label="Selesai">${esc(t.selesai)}</td><td data-label="Diharapkan">${esc(t.diharapkan)}</td><td data-label="Persentase">${esc(t.persen)}%</td></tr>`).join('')}</tbody></table></div>` : '');
+  }
+  return headStats + monGrafikTabsHtml(tabs) + body;
+}
+
+function monGrafikRangeHtml(prefix) {
+  const m = state.mon;
+  return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+    <input class="input" id="${prefix}_dari" type="date" value="${esc(m.grafikDari || '')}" aria-label="Tanggal dari" />
+    <input class="input" id="${prefix}_sampai" type="date" value="${esc(m.grafikSampai || '')}" aria-label="Tanggal sampai" />
+    <button type="button" class="btn btn-sm" onclick="monGrafikGoto('${prefix}')">Tampilkan</button>
+  </div><p class="muted" style="font-size:12px;margin:0 0 10px">Rentang maksimal 92 hari. Kosongkan tanggal untuk memakai rentang bawaan.</p>`;
+}
+
+async function loadMonGrafik() {
+  const m = state.mon;
+  const isAdmin = state.user?.role === 'admin';
+  if (!isAdmin) {
+    const child = activeChild();
+    if (!child) return;
+    if (m.grafikChildId !== child.id) { m.grafikChildId = child.id; m.grafikProgId = ''; m.grafikDari = ''; m.grafikSampai = ''; m.grafik = null; }
+  } else if (!m.progId) return;
+  m.grafikLoading = true;
+  m.grafikError = '';
+  render();
+  try {
+    const params = {};
+    if (isAdmin) params.program_id = m.progId;
+    else {
+      params.child_id = activeChild().id;
+      if (m.grafikProgId) params.program_id = m.grafikProgId;
+    }
+    if (m.grafikDari) params.dari = m.grafikDari;
+    if (m.grafikSampai) params.sampai = m.grafikSampai;
+    m.grafik = await apiFetch('mon_grafik', { params });
+    m.grafikDari = m.grafik.dari || '';
+    m.grafikSampai = m.grafik.sampai || '';
+    if (!isAdmin && m.grafik.program) m.grafikProgId = m.grafik.program.id;
+  } catch (e) {
+    m.grafik = null;
+    m.grafikError = e.message;
+    toast(e.message, 'bad');
+  }
+  m.grafikLoading = false;
+  render();
+}
+
+window.monSetGrafikTab = (k) => { state.mon.grafikTab = k; render(); };
+window.monGrafikGoto = (prefix) => {
+  const d = document.getElementById(prefix + '_dari');
+  const s = document.getElementById(prefix + '_sampai');
+  state.mon.grafikDari = d ? d.value : '';
+  state.mon.grafikSampai = s ? s.value : '';
+  loadMonGrafik();
+};
+window.monSetView = (v) => {
+  state.mon.view = v;
+  render();
+  if (v === 'grafik' && typeof loadMonGrafik === 'function') loadMonGrafik();
+};
+window.monGrafikProg = (pid) => { state.mon.grafikProgId = pid; state.mon.grafikDari = ''; state.mon.grafikSampai = ''; loadMonGrafik(); };
+
+function monViewToggleHtml() {
+  const m = state.mon;
+  return `<div class="subtabs" role="tablist" aria-label="Tampilan monitoring">
+    <button type="button" role="tab" aria-selected="${m.view === 'mutabaah'}" class="subtab ${m.view === 'mutabaah' ? 'active' : ''}" onclick="monSetView('mutabaah')">${icon('target', 15)}<span>Mutabaah Harian</span></button>
+    <button type="button" role="tab" aria-selected="${m.view === 'grafik'}" class="subtab ${m.view === 'grafik' ? 'active' : ''}" onclick="monSetView('grafik')">${icon('trending', 15)}<span>Grafik Perkembangan</span></button>
+  </div>`;
+}
+
+function renderWaliGrafik() {
+  const m = state.mon;
+  const child = activeChild();
+  const tabs = MON_GRAFIK_TABS.filter(([k]) => k === 'harian' || k === 'per_tugas');
+  if (!featureOn('monitoring_grafik')) return `<div class="card">${renderEmpty('trending', 'Grafik tidak aktif', 'Menu Grafik Perkembangan sedang dinonaktifkan admin pondok.')}</div>`;
+  let progPick = '';
+  if (m.grafik && (m.grafik.programs || []).length > 1) {
+    progPick = `<div class="field"><label for="mg_prog">Program</label><select class="input" id="mg_prog" onchange="monGrafikProg(this.value)">${m.grafik.programs.map((p) => `<option value="${esc(p.id)}" ${m.grafik.program && p.id === m.grafik.program.id ? 'selected' : ''}>${esc(p.nama)} (${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)})</option>`).join('')}</select></div>`;
+  }
+  let body = '';
+  if (m.grafikLoading) body = renderEmpty('clock', 'Memuat grafik', 'Mohon tunggu sebentar.');
+  else if (m.grafikError) body = `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(m.grafikError)}</span></div>`;
+  else if (!m.grafik) body = renderEmpty('trending', 'Grafik Perkembangan', 'Data grafik anak ini belum dimuat.');
+  else if (!m.grafik.program) body = renderEmpty('calendarCheck', 'Belum ada program', 'Anak ini belum terdaftar pada program monitoring, jadi belum ada grafik perkembangan.');
+  else body = `<p class="muted" style="font-size:12.5px;margin:0 0 10px">Perkembangan <strong>${esc(m.grafik.child?.nama_santri || child?.nama_santri || '')}</strong> pada program <strong>${esc(m.grafik.program.nama)}</strong>. Grafik per kelas dan per santri hanya ada untuk admin pondok.</p>${monGrafikIsiHtml(m.grafik, tabs)}`;
+  return `<div class="card">
+    <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">Grafik Perkembangan</h3></div>
+    ${progPick}
+    ${monGrafikRangeHtml('mg')}
+    ${body}
+  </div>`;
+}
+
+function monGrafikAdminHtml() {
+  const m = state.mon;
+  if (!featureOn('monitoring') && state.user?.role !== 'admin') return '';
+  const head = `<div class="row-between" style="margin:16px 0 8px"><strong>Grafik Perkembangan</strong></div>${monGrafikRangeHtml('mag')}`;
+  if (m.grafikLoading) return head + renderEmpty('clock', 'Memuat grafik', 'Mohon tunggu sebentar.');
+  if (m.grafikError) return head + `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(m.grafikError)}</span></div>`;
+  if (!m.grafik) return head + `<p class="muted" style="font-size:12px">Grafik belum dimuat.</p>`;
+  return head + monGrafikIsiHtml(m.grafik, MON_GRAFIK_TABS);
+}
+
 /* ================= WALI ================= */
 async function loadMonMy() {
   const child = activeChild();
@@ -46,6 +218,7 @@ async function loadMonMy() {
   }
   state.mon.loadingMy = false;
   render();
+  if (state.mon.view === 'grafik' && featureOn('monitoring_grafik') && !state.mon.my.error) loadMonGrafik();
 }
 
 function renderWaliMonitoring() {
@@ -53,6 +226,12 @@ function renderWaliMonitoring() {
   if (m.loadingMy && !m.my) return `<div class="card">${renderEmpty('clock', 'Memuat mutabaah', 'Mohon tunggu sebentar.')}</div>`;
   if (!m.my) return `<div class="card">${renderEmpty('target', 'Monitoring Santri', 'Belum ada data.')}</div>`;
   if (m.my.error) return `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(m.my.error)}</span></div>`;
+  const grafikOn = featureOn('monitoring_grafik');
+  if (grafikOn && m.view === 'grafik') {
+    if (!MON_GRAFIK_TABS.some(([k]) => (k === 'harian' || k === 'per_tugas') && k === m.grafikTab)) m.grafikTab = 'harian';
+    return monViewToggleHtml() + renderWaliGrafik();
+  }
+  const viewToggle = grafikOn ? monViewToggleHtml() : '';
   const my = m.my;
   const today = my.hari_ini;
   const minDate = monShift(today, -my.batas_mundur_hari);
@@ -67,9 +246,9 @@ function renderWaliMonitoring() {
       ${canEdit ? '' : `<p class="muted" style="font-size:12px;margin:8px 0 0">Tanggal ini hanya bisa dilihat. Pengisian dibatasi ${my.batas_mundur_hari} hari ke belakang.</p>`}
     </div>`;
   if (!my.programs.length) {
-    return nav + `<div class="card">${renderEmpty('calendarCheck', 'Belum ada program aktif', 'Belum ada program monitoring yang diikuti anak ini pada tanggal tersebut.')}</div>`;
+    return viewToggle + nav + `<div class="card">${renderEmpty('calendarCheck', 'Belum ada program aktif', 'Belum ada program monitoring yang diikuti anak ini pada tanggal tersebut.')}</div>`;
   }
-  return nav + my.programs.map((p) => `
+  return viewToggle + nav + my.programs.map((p) => `
     <div class="card">
       <div class="row-between"><h3 style="margin:0;font-size:16px">${esc(p.nama)}</h3><span class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</span></div>
       <div class="stat-box stat-emerald" style="margin:10px 0"><div class="stat-label">Tugas wajib hari ini</div><div class="stat-value">${p.progres.wajib_selesai}/${p.progres.wajib_total} (${p.progres.persen}%)</div></div>
@@ -539,6 +718,7 @@ function monProgramDetailHtml() {
       <div class="row-between" style="margin-bottom:4px"><strong>Tugas program</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
       ${m.tasks.length ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Geser baris (&#8942;&#8942;) ke atas/bawah untuk mengubah urutan tampilan tugas di sisi santri.</p><div class="table-wrap table-responsive"><table><thead><tr><th style="width:32px"></th><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody id="monTasksTbody">${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}
       ${monDashboardHtml()}
+      ${monGrafikAdminHtml()}
       ${monRekapHtml()}
       <div class="row-between" style="margin:16px 0 8px"><strong>Peserta (${active.length} aktif)</strong><button class="btn btn-sm" onclick="monEnrollForm()">${icon('users', 14)}<span>Daftarkan Santri</span></button></div>
       ${active.length ? `<div class="muted" style="font-size:12px">${active.slice(0, 30).map((e) => esc(e.nama_santri) + ' (' + esc(e.kelas || '-') + ')').join(', ')}${active.length > 30 ? ' …' : ''}</div>` : renderEmpty('users', 'Belum ada peserta', 'Daftarkan santri agar wali bisa mengisi mutabaah.')}
@@ -666,7 +846,7 @@ function monDashboardHtml() {
 
 window.monDashGoto = (iso) => { state.mon.dashTanggal = iso; loadMonDashboard(); };
 
-window.monOpenProgram = (pid) => { state.mon.dash = null; state.mon.dashTanggal = ''; state.mon.rekap = null; state.mon.rekapDari = ''; state.mon.rekapSampai = ''; loadMonProgramDetail(pid).then(loadMonDashboard).then(() => loadMonRekap()); };
+window.monOpenProgram = (pid) => { state.mon.dash = null; state.mon.dashTanggal = ''; state.mon.rekap = null; state.mon.rekapDari = ''; state.mon.rekapSampai = ''; state.mon.grafik = null; state.mon.grafikDari = ''; state.mon.grafikSampai = ''; state.mon.grafikTab = 'harian'; loadMonProgramDetail(pid).then(loadMonDashboard).then(() => loadMonRekap()).then(() => loadMonGrafik()); };
 
 async function loadMonRekap() {
   const m = state.mon;
@@ -912,3 +1092,6 @@ window.loadMonMy = loadMonMy;
 window.loadAdminMon = loadAdminMon;
 window.loadMonDashboard = loadMonDashboard;
 window.loadMonRekap = loadMonRekap;
+window.loadMonGrafik = loadMonGrafik;
+window.monGrafikAdminHtml = monGrafikAdminHtml;
+window.renderWaliGrafik = renderWaliGrafik;

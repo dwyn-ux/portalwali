@@ -105,6 +105,7 @@ function waliFeatureCatalog(): array {
         'tahfidz' => ['label' => 'Tab & Menu Tahfidz', 'group' => 'Modul Utama'],
         'keuangan' => ['label' => 'Tab & Menu Keuangan', 'group' => 'Modul Utama'],
         'monitoring' => ['label' => 'Tab & Menu Monitoring Santri', 'desc' => 'Mutabaah harian santri yang diisi wali', 'group' => 'Modul Utama'],
+        'monitoring_grafik' => ['label' => 'Grafik Perkembangan Monitoring', 'desc' => 'Grafik harian & per tugas anak sendiri di sisi wali', 'group' => 'Menu Monitoring', 'parent' => 'monitoring'],
         'beranda_saldo' => ['label' => 'Saldo di Beranda', 'desc' => 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', 'group' => 'Beranda', 'parent' => 'keuangan'],
         'beranda_tagihan' => ['label' => 'Tagihan Bulan Berjalan di Beranda', 'desc' => 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', 'group' => 'Beranda', 'parent' => 'keuangan'],
         'beranda_ringkasan_tahfidz' => ['label' => 'Ringkasan Tahfidz di Beranda', 'group' => 'Beranda', 'parent' => 'tahfidz'],

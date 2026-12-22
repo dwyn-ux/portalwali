@@ -51,6 +51,7 @@ function monitoringHandle(string $action, string $method): bool {
         case 'mon_certificate': monCertificateApi($method); break;
         case 'mon_dashboard': monDashboardApi($method); break;
         case 'mon_rekap': monRekapApi($method); break;
+        case 'mon_grafik': monGrafikApi($method); break;
         default: err('Unknown action', 404);
     }
     return true;
@@ -604,6 +605,198 @@ function monRekapApi(string $method): void {
         'threshold' => monCertThreshold(),
         'santri' => $santri,
     ]);
+}
+
+/* ---------------- GRAFIK PERKEMBANGAN (admin: semua peserta; wali: anaknya saja) ----------------
+ * Metrik sama dengan rekap/sertifikat: persen tugas WAJIB berfrekuensi harian
+ * yang ada lognya, dihitung per tanggal dari jadwal berversi yang berlaku.
+ * $peserta: daftar ['santri_key','nama_santri','kelas'] yang dihitung. */
+function monGrafikCompute(PDO $pdo, array $program, array $peserta, string $dari, string $sampai): array {
+    $st = $pdo->prepare('SELECT pt.id, m.nama, m.kategori FROM monitoring_program_tasks pt JOIN monitoring_task_masters m ON m.id = pt.task_master_id WHERE pt.program_id = ? AND pt.aktif = 1 AND m.aktif = 1 ORDER BY pt.urutan, m.nama');
+    $st->execute([$program['id']]);
+    $taskRows = $st->fetchAll();
+
+    $st = $pdo->prepare('SELECT santri_key, program_task_id, tanggal FROM monitoring_logs WHERE program_id = ? AND tanggal >= ? AND tanggal <= ?');
+    $st->execute([$program['id'], $dari, $sampai]);
+    $done = [];
+    foreach ($st->fetchAll() as $r) $done[$r['santri_key']][$r['tanggal']][$r['program_task_id']] = true;
+
+    $jumlahHari = (int)round((strtotime($sampai) - strtotime($dari)) / 86400) + 1;
+    $expected = []; // tanggal => [program_task_id wajib harian yang berlaku]
+    $hariTugas = []; // program_task_id => jumlah hari berlaku sebagai wajib harian
+    for ($i = 0; $i < $jumlahHari; $i++) {
+        $tgl = date('Y-m-d', strtotime($dari . ' +' . $i . ' day'));
+        if ($tgl < $program['tanggal_mulai'] || $tgl > $program['tanggal_selesai']) continue;
+        $ids = [];
+        foreach ($taskRows as $t) {
+            $sch = monEffectiveSchedule($t['id'], $tgl);
+            if ($sch && (int)$sch['wajib'] === 1 && $sch['frekuensi'] === 'harian') {
+                $ids[] = $t['id'];
+                $hariTugas[$t['id']] = ($hariTugas[$t['id']] ?? 0) + 1;
+            }
+        }
+        if ($ids) $expected[$tgl] = $ids;
+    }
+
+    $perSantri = [];
+    foreach ($peserta as $p) {
+        $perSantri[$p['santri_key']] = [
+            'santri_key' => $p['santri_key'], 'nama_santri' => $p['nama_santri'], 'kelas' => $p['kelas'],
+            'diharapkan' => 0, 'selesai' => 0,
+            'hari_terisi' => isset($done[$p['santri_key']]) ? count($done[$p['santri_key']]) : 0,
+        ];
+    }
+    $perKelas = [];
+    foreach ($peserta as $p) {
+        $k = trim((string)$p['kelas']) !== '' ? trim((string)$p['kelas']) : '(Tanpa kelas)';
+        if (!isset($perKelas[$k])) $perKelas[$k] = ['kelas' => $k, 'santri' => 0, 'diharapkan' => 0, 'selesai' => 0];
+        $perKelas[$k]['santri']++;
+    }
+    $perTugas = [];
+    foreach ($taskRows as $t) {
+        if (empty($hariTugas[$t['id']])) continue;
+        $perTugas[$t['id']] = [
+            'program_task_id' => $t['id'], 'nama' => $t['nama'], 'kategori' => $t['kategori'],
+            'hari_berlaku' => $hariTugas[$t['id']],
+            'diharapkan' => count($peserta) * $hariTugas[$t['id']], 'selesai' => 0,
+        ];
+    }
+
+    $harian = [];
+    $totalHarapan = 0; $totalSelesai = 0;
+    foreach ($expected as $tgl => $ids) {
+        $selesaiHari = 0;
+        foreach ($peserta as $p) {
+            $sk = $p['santri_key'];
+            $kelas = trim((string)$p['kelas']) !== '' ? trim((string)$p['kelas']) : '(Tanpa kelas)';
+            $perSantri[$sk]['diharapkan'] += count($ids);
+            $perKelas[$kelas]['diharapkan'] += count($ids);
+            foreach ($ids as $tid) {
+                if (!empty($done[$sk][$tgl][$tid])) {
+                    $selesaiHari++;
+                    $perSantri[$sk]['selesai']++;
+                    $perKelas[$kelas]['selesai']++;
+                    $perTugas[$tid]['selesai']++;
+                }
+            }
+        }
+        $harapanHari = count($peserta) * count($ids);
+        $totalHarapan += $harapanHari; $totalSelesai += $selesaiHari;
+        $harian[] = [
+            'tanggal' => $tgl, 'diharapkan' => $harapanHari, 'selesai' => $selesaiHari,
+            'persen' => $harapanHari > 0 ? (int)round($selesaiHari * 100 / $harapanHari) : 0,
+            'kumulatif_persen' => $totalHarapan > 0 ? (int)round($totalSelesai * 100 / $totalHarapan) : 0,
+        ];
+    }
+
+    $pct = static fn(array $r): int => ($r['diharapkan'] ?? 0) > 0 ? (int)round($r['selesai'] * 100 / $r['diharapkan']) : 0;
+    $kelasList = array_values($perKelas);
+    usort($kelasList, static fn($a, $b) => strnatcasecmp($a['kelas'], $b['kelas']));
+    foreach ($kelasList as &$r) $r['persen'] = $pct($r);
+    unset($r);
+    $santriList = array_values($perSantri);
+    foreach ($santriList as &$r) $r['persen'] = $pct($r);
+    unset($r);
+    usort($santriList, static fn($a, $b) => ($b['persen'] <=> $a['persen']) ?: ($b['selesai'] <=> $a['selesai']) ?: strcmp($a['nama_santri'], $b['nama_santri']));
+    $tugasList = array_values($perTugas);
+    foreach ($tugasList as &$r) $r['persen'] = $pct($r);
+    unset($r);
+
+    return [
+        'harian' => $harian,
+        'per_kelas' => $kelasList,
+        'per_santri' => $santriList,
+        'per_tugas' => $tugasList,
+        'ringkasan' => [
+            'peserta_total' => count($peserta),
+            'hari_berlaku' => count($expected),
+            'tugas_wajib_harian' => count($hariTugas),
+            'diharapkan' => $totalHarapan,
+            'selesai' => $totalSelesai,
+            'persen' => $totalHarapan > 0 ? (int)round($totalSelesai * 100 / $totalHarapan) : 0,
+        ],
+    ];
+}
+
+function monGrafikApi(string $method): void {
+    if ($method !== 'GET') err('Method not allowed', 405);
+    $u = requireAuth();
+    $pdo = db();
+    $today = date('Y-m-d');
+    $dariIn = trim((string)($_GET['dari'] ?? ''));
+    $sampaiIn = trim((string)($_GET['sampai'] ?? ''));
+    if (($dariIn !== '' && !monDate($dariIn)) || ($sampaiIn !== '' && !monDate($sampaiIn))) err('Tanggal tidak valid (format YYYY-MM-DD).', 400);
+
+    if ($u['role'] === 'admin') {
+        $pid = trim((string)($_GET['program_id'] ?? ''));
+        if ($pid === '') err('program_id wajib diisi.', 400);
+        $st = $pdo->prepare('SELECT id, nama, tanggal_mulai, tanggal_selesai, status FROM monitoring_programs WHERE id = ? AND deleted_at IS NULL');
+        $st->execute([$pid]);
+        $program = $st->fetch();
+        if (!$program) err('Program tidak ditemukan.', 404);
+        $dari = $dariIn !== '' ? $dariIn : $program['tanggal_mulai'];
+        $sampai = $sampaiIn !== '' ? $sampaiIn : min($today, $program['tanggal_selesai']);
+        if ($sampai < $dari && $dariIn === '' && $sampaiIn === '') $sampai = $dari; // program belum mulai: tampilkan hari pertamanya (kosong)
+        if ($sampai < $dari) err('Tanggal sampai tidak boleh sebelum tanggal dari.', 400);
+        $jumlahHari = (int)round((strtotime($sampai) - strtotime($dari)) / 86400) + 1;
+        if ($jumlahHari > 92) err('Rentang grafik maksimal 92 hari.', 400);
+        $st = $pdo->prepare("SELECT santri_key, nama_santri, kelas FROM monitoring_student_programs WHERE program_id = ? AND status = 'aktif' ORDER BY nama_santri");
+        $st->execute([$pid]);
+        $peserta = $st->fetchAll();
+        $out = monGrafikCompute($pdo, $program, $peserta, $dari, $sampai);
+        send(array_merge([
+            'scope' => 'admin', 'program' => $program, 'dari' => $dari, 'sampai' => $sampai,
+            'jumlah_hari' => $jumlahHari,
+            'catatan' => 'Hanya tugas wajib berfrekuensi harian yang dihitung; hari tanpa tugas wajib berlaku dilewati.',
+        ], $out));
+    }
+
+    if ($u['role'] !== 'wali') err('Akses ditolak.', 403);
+    guardWaliFeature($u, 'monitoring_grafik');
+    $child = assertWaliOwnsChild($u, (string)($_GET['child_id'] ?? ''));
+    $skey = monSantriKey($child);
+
+    $st = $pdo->prepare("SELECT p.id, p.nama, p.tanggal_mulai, p.tanggal_selesai, p.status, sp.nama_santri, sp.kelas FROM monitoring_programs p JOIN monitoring_student_programs sp ON sp.program_id = p.id WHERE sp.santri_key = ? AND sp.status = 'aktif' AND p.deleted_at IS NULL ORDER BY p.tanggal_mulai DESC");
+    $st->execute([$skey]);
+    $programs = $st->fetchAll();
+
+    $pid = trim((string)($_GET['program_id'] ?? ''));
+    $program = null;
+    foreach ($programs as $p) { if ($pid === '' || $p['id'] === $pid) { $program = $p; break; } }
+    if ($pid !== '' && !$program) err('Anak ini tidak terdaftar pada program tersebut.', 403);
+
+    if (!$program) {
+        send([
+            'scope' => 'wali', 'program' => null, 'programs' => [],
+            'dari' => $dariIn !== '' ? $dariIn : $today, 'sampai' => $sampaiIn !== '' ? $sampaiIn : $today,
+            'jumlah_hari' => 1, 'harian' => [], 'per_kelas' => [], 'per_santri' => [], 'per_tugas' => [],
+            'ringkasan' => ['peserta_total' => 0, 'hari_berlaku' => 0, 'tugas_wajib_harian' => 0, 'diharapkan' => 0, 'selesai' => 0, 'persen' => 0],
+            'catatan' => 'Anak ini belum terdaftar pada program monitoring mana pun.',
+        ]);
+    }
+
+    $sampai = $sampaiIn !== '' ? $sampaiIn : min($today, $program['tanggal_selesai']);
+    if ($sampai < $program['tanggal_mulai']) $sampai = $program['tanggal_mulai'];
+    $dari = $dariIn !== '' ? $dariIn : max($program['tanggal_mulai'], date('Y-m-d', strtotime($sampai . ' -29 days')));
+    if ($sampai < $dari) err('Tanggal sampai tidak boleh sebelum tanggal dari.', 400);
+    $jumlahHari = (int)round((strtotime($sampai) - strtotime($dari)) / 86400) + 1;
+    if ($jumlahHari > 92) err('Rentang grafik maksimal 92 hari.', 400);
+
+    // Wali hanya menghitung anaknya sendiri (isolasi data): cukup satu peserta.
+    $peserta = [[
+        'santri_key' => $skey,
+        'nama_santri' => (string)($program['nama_santri'] ?? $child['nama_santri']),
+        'kelas' => (string)($program['kelas'] ?? $child['kelas']),
+    ]];
+    $pubPrograms = array_map(static fn($p) => ['id' => $p['id'], 'nama' => $p['nama'], 'tanggal_mulai' => $p['tanggal_mulai'], 'tanggal_selesai' => $p['tanggal_selesai'], 'status' => $p['status']], $programs);
+    $out = monGrafikCompute($pdo, $program, $peserta, $dari, $sampai);
+    send(array_merge([
+        'scope' => 'wali', 'program' => ['id' => $program['id'], 'nama' => $program['nama'], 'tanggal_mulai' => $program['tanggal_mulai'], 'tanggal_selesai' => $program['tanggal_selesai'], 'status' => $program['status']],
+        'programs' => $pubPrograms,
+        'child' => ['id' => $child['id'], 'nama_santri' => $child['nama_santri'], 'kelas' => $child['kelas']],
+        'dari' => $dari, 'sampai' => $sampai, 'jumlah_hari' => $jumlahHari,
+        'catatan' => 'Hanya tugas wajib berfrekuensi harian yang dihitung; hari tanpa tugas wajib berlaku dilewati.',
+    ], $out));
 }
 
 /* ---------------- WALI: TAMPILAN MUTABAAH ---------------- */

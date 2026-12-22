@@ -277,6 +277,45 @@ check('rekap: santri belum mengisi 0/3 (0%)', (($rekapByName['Santri Dua']['waji
 [$c, $d] = req('GET', 'mon_rekap', ['program_id' => $pid, 'dari' => $today, 'sampai' => $today], null, $adm);
 check('rekap rentang eksplisit satu hari tetap sama', $c === 200 && count($d['santri'] ?? []) === 2);
 
+// Grafik perkembangan: admin agregat (harian/kelas/santri/tugas), wali hanya anak sendiri
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid]);
+check('grafik tanpa token -> 401', $c === 401);
+[$c] = req('GET', 'mon_grafik', [], null, $adm);
+check('grafik admin tanpa program_id -> 400', $c === 400);
+[$c] = req('GET', 'mon_grafik', ['program_id' => 'prg_tidak_ada'], null, $adm);
+check('grafik program tidak ada -> 404', $c === 404);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'dari' => '2026-13-45'], null, $adm);
+check('grafik tanggal tidak valid -> 400', $c === 400);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'dari' => $today, 'sampai' => date('Y-m-d', strtotime('-1 day'))], null, $adm);
+check('grafik sampai < dari -> 400', $c === 400);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'dari' => date('Y-m-d', strtotime('-100 days')), 'sampai' => $today], null, $adm);
+check('grafik rentang > 92 hari -> 400', $c === 400);
+[$c] = req('POST', 'mon_grafik', ['program_id' => $pid], [], $adm);
+check('grafik POST -> 405', $c === 405);
+[$c, $d] = req('GET', 'mon_grafik', ['program_id' => $pid], null, $adm);
+check('grafik admin default: scope admin, hari ini, ringkasan 3/6 (50%)', $c === 200 && ($d['scope'] ?? '') === 'admin' && ($d['dari'] ?? '') === $today && ($d['sampai'] ?? '') === $today && ($d['ringkasan']['diharapkan'] ?? -1) === 6 && ($d['ringkasan']['selesai'] ?? -1) === 3 && ($d['ringkasan']['persen'] ?? -1) === 50 && ($d['ringkasan']['peserta_total'] ?? -1) === 2 && ($d['ringkasan']['hari_berlaku'] ?? -1) === 1, "code=$c " . json_encode($d['ringkasan'] ?? null));
+check('grafik harian: 1 hari, 3/6, kumulatif 50%', count($d['harian'] ?? []) === 1 && ($d['harian'][0]['selesai'] ?? -1) === 3 && ($d['harian'][0]['diharapkan'] ?? -1) === 6 && ($d['harian'][0]['persen'] ?? -1) === 50 && ($d['harian'][0]['kumulatif_persen'] ?? -1) === 50, json_encode($d['harian'] ?? null));
+check('grafik per kelas: 7A 2 santri 3/6 (50%)', count($d['per_kelas'] ?? []) === 1 && ($d['per_kelas'][0]['kelas'] ?? '') === '7A' && ($d['per_kelas'][0]['santri'] ?? -1) === 2 && ($d['per_kelas'][0]['persen'] ?? -1) === 50, json_encode($d['per_kelas'] ?? null));
+$gByName = [];
+foreach (($d['per_santri'] ?? []) as $s) $gByName[$s['nama_santri']] = $s;
+check('grafik per santri: urutan teratas Santri Satu 100%', (($d['per_santri'][0]['nama_santri'] ?? '') === 'Santri Satu' && ($d['per_santri'][0]['persen'] ?? -1) === 100 && ($gByName['Santri Dua']['persen'] ?? -1) === 0), json_encode($d['per_santri'] ?? null));
+check('grafik per tugas: 3 tugas masing-masing 1/2 (50%)', count($d['per_tugas'] ?? []) === 3 && ($d['per_tugas'][0]['diharapkan'] ?? -1) === 2 && ($d['per_tugas'][0]['selesai'] ?? -1) === 1 && ($d['per_tugas'][0]['persen'] ?? -1) === 50, json_encode($d['per_tugas'] ?? null));
+[$c, $d] = req('GET', 'mon_grafik', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
+check('grafik wali pemilik: scope wali, hanya 1 peserta, 3/3 (100%)', $c === 200 && ($d['scope'] ?? '') === 'wali' && ($d['ringkasan']['peserta_total'] ?? -1) === 1 && ($d['ringkasan']['persen'] ?? -1) === 100 && count($d['per_santri'] ?? []) === 1 && ($d['per_santri'][0]['nama_santri'] ?? '') === 'Santri Satu', "code=$c " . json_encode($d['ringkasan'] ?? null));
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'child_id' => 'chd_t2'], null, $w1);
+check('grafik wali atas anak orang -> 403', $c === 403);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pidFoto, 'child_id' => 'chd_t2'], null, $w2);
+check('grafik wali pemilik anak tapi anak belum terdaftar program -> 403', $c === 403);
+// Toggle fitur grafik untuk wali: mati -> API wali ditolak, admin tetap lolos; nyalakan lagi
+req('PUT', 'admin_settings', [], ['features' => ['monitoring_grafik' => false]], $adm);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
+check('grafik wali saat feat monitoring_grafik mati -> 403', $c === 403);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid], null, $adm);
+check('grafik admin tetap lolos saat feat wali mati', $c === 200);
+req('PUT', 'admin_settings', [], ['features' => ['monitoring_grafik' => true]], $adm);
+[$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
+check('grafik wali bisa lagi setelah feat dinyalakan', $c === 200);
+
 // Sertifikat: santri >= 75% tugas wajib pada periode berhak; di bawahnya tidak
 [$c] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1']);
 check('sertifikat tanpa token -> 401', $c === 401, "code=$c");
