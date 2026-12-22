@@ -677,8 +677,10 @@ body.is-admin .container { max-width: 1180px; }
 .admin-page-head p { margin: 4px 0 0; font-size: 13px; color: rgba(255,255,255,.82); max-width: 72ch; }
 .admin-subtabs { margin-bottom: 14px; }
 .admin-subtabs .subtab .ico-svg { margin-right: 2px; }
-.mon-anchor { scroll-margin-top: 92px; }
-.mon-jump { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.mon-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.mon-detail-head h3 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+.mon-detail-tabs { margin-bottom: 8px; }
+.mon-sec-desc { margin: 0 0 12px; font-size: 13px; }
 @media (max-width: 900px) {
   .admin-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .admin-panel { position: static; padding: 10px; }

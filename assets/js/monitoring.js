@@ -4,7 +4,7 @@
    openDialog, renderEmpty, render dari app.js.
    ============================================================ */
 
-state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null, view: 'mutabaah', grafik: null, grafikTab: 'harian', grafikDari: '', grafikSampai: '', grafikProgId: '', grafikChildId: '', grafikLoading: false, grafikError: '', adminView: 'program' };
+state.mon = { my: null, tanggal: '', loadingMy: false, programs: null, masters: null, progId: '', tasks: [], enroll: [], busy: false, dash: null, dashTanggal: '', dashLoading: false, rekap: null, rekapDari: '', rekapSampai: '', rekapLoading: false, cert: null, view: 'mutabaah', grafik: null, grafikTab: 'harian', grafikDari: '', grafikSampai: '', grafikProgId: '', grafikChildId: '', grafikLoading: false, grafikError: '', adminView: 'program', detailTab: 'tugas' };
 
 const MON_KAT_LABEL = {
   ibadah_wajib: 'Ibadah Wajib', ibadah_sunnah: 'Ibadah Sunnah', ramadhan: 'Ramadhan', tahfidz: "Tahfidz Al-Qur'an",
@@ -196,7 +196,7 @@ function renderWaliGrafik() {
 function monGrafikAdminHtml() {
   const m = state.mon;
   if (!featureOn('monitoring') && state.user?.role !== 'admin') return '';
-  const head = `<div class="row-between mon-anchor" id="mon-sec-grafik" style="margin:16px 0 8px"><strong>Grafik Perkembangan</strong></div>${monGrafikRangeHtml('mag')}`;
+  const head = `<div class="row-between" style="margin:0 0 8px"><strong>Grafik Perkembangan</strong></div>${monGrafikRangeHtml('mag')}`;
   if (m.grafikLoading) return head + renderEmpty('clock', 'Memuat grafik', 'Mohon tunggu sebentar.');
   if (m.grafikError) return head + `<div class="alert alert-warn">${icon('alert', 16)}<span>${esc(m.grafikError)}</span></div>`;
   if (!m.grafik) return head + `<p class="muted" style="font-size:12px">Grafik belum dimuat.</p>`;
@@ -653,7 +653,7 @@ function renderAdminMonitoring() {
   const progRows = m.programs.map((p) => `
     <tr>
       <td data-label="Program"><strong>${esc(p.nama)}</strong><div class="muted" style="font-size:12px">${esc(p.tanggal_mulai)} s/d ${esc(p.tanggal_selesai)}</div></td>
-      <td data-label="Status">${esc(MON_PROG_STATUS[p.status] || p.status)}</td>
+      <td data-label="Status"><span class="badge ${({ aktif: 'badge-ok', selesai: 'badge-info', arsip: 'badge-bad' })[p.status] || 'badge-neutral'}">${esc(MON_PROG_STATUS[p.status] || p.status)}</span></td>
       <td data-label="Isi">${p.jumlah_tugas} tugas · ${p.jumlah_santri} santri</td>
       <td data-label="" style="white-space:nowrap"><button class="btn btn-sm btn-outline" onclick="monOpenProgram('${esc(p.id)}')">Kelola</button> <button class="btn btn-sm btn-outline" onclick="monProgramForm('${esc(p.id)}')">${icon('pencil', 14)}</button></td>
     </tr>`).join('');
@@ -716,9 +716,21 @@ window.monSetAdminView = (v) => {
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
-window.monScrollTo = (id) => {
-  const el = document.getElementById(id);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+window.monSetDetailTab = (k) => { state.mon.detailTab = k; render(); };
+
+/* Saring baris tabel peserta langsung di DOM (tanpa render ulang, fokus ketik tetap). */
+window.monFilterPeserta = (q) => {
+  const needle = String(q || '').toLowerCase();
+  let shown = 0;
+  document.querySelectorAll('#monPesertaTable tbody tr[data-hay]').forEach((tr) => {
+    const hit = !needle || String(tr.dataset.hay || '').includes(needle);
+    tr.style.display = hit ? '' : 'none';
+    if (hit) shown++;
+  });
+  const emptyRow = document.querySelector('#monPesertaTable .mon-peserta-empty');
+  if (emptyRow) emptyRow.style.display = shown === 0 ? '' : 'none';
+  const count = document.getElementById('monPesertaCount');
+  if (count) count.textContent = `${shown} peserta`;
 };
 
 function monProgramDetailHtml() {
@@ -731,19 +743,55 @@ function monProgramDetailHtml() {
     return `<tr class="mon-drag-row" draggable="true" data-pt-id="${esc(t.id)}" ondragstart="monTaskDragStart(event)" ondragover="monTaskDragOver(event)" ondragleave="monTaskDragLeave(event)" ondrop="monTaskDrop(event)" ondragend="monTaskDragEnd(event)"><td class="mon-drag-handle" data-label="Urutan" title="Geser untuk ubah urutan" aria-label="Geser urutan" ontouchstart="monTaskTouchStart(event)" ontouchmove="monTaskTouchMove(event)" ontouchend="monTaskTouchEnd(event)">&#8942;&#8942;</td><td data-label="Tugas"><strong>${esc(t.nama)}</strong>${t.aktif ? '' : ' <span class="muted">(nonaktif)</span>'}</td><td data-label="Kategori">${esc(MON_KAT_LABEL[t.kategori] || t.kategori)}</td><td data-label="Pengaturan hari ini">${j ? esc(frekTxt) + (j.target !== null ? ' · target ' + esc(j.target) : '') + (j.wajib ? ' · wajib' : ' · opsional') : '<span class="muted">belum ada jadwal berlaku</span>'}</td><td data-label=""><div style="display:flex;gap:4px;justify-content:flex-end"><button type="button" class="btn btn-sm btn-outline" title="Geser ke atas" ${idx === 0 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',-1)">&#8593;</button><button type="button" class="btn btn-sm btn-outline" title="Geser ke bawah" ${idx === m.tasks.length - 1 ? 'disabled' : ''} onclick="monTaskMove('${esc(t.id)}',1)">&#8595;</button><button type="button" class="btn btn-sm btn-outline" title="Edit tugas" onclick="monAssignForm('${esc(t.task_master_id)}')">${icon('pencil', 14)}</button><button type="button" class="btn btn-sm btn-outline" style="color:var(--danger);border-color:var(--danger-border)" title="Hapus dari program" onclick="monDeleteProgramTask('${esc(t.id)}','${esc(t.nama)}')">${icon('trash', 14)}</button></div></td></tr>`;
   }).join('');
   const active = m.enroll.filter((e) => e.status === 'aktif');
+  /* Detail program dibagi per seksi sebagai sub-menu: satu seksi tampil
+     dalam satu waktu, sisanya tidak ikut ter-render (urutan tab mengikuti
+     alur kerja admin: atur tugas -> pantau hari ini -> lihat tren -> rekap -> peserta). */
+  const dt = ['tugas', 'dashboard', 'grafik', 'rekap', 'peserta'].includes(m.detailTab) ? m.detailTab : 'tugas';
+  const progBadge = { aktif: 'badge-ok', selesai: 'badge-info', arsip: 'badge-bad' }[prog.status] || 'badge-neutral';
+  const detailTabs = [
+    ['tugas', 'layers', 'Tugas Program'],
+    ['dashboard', 'calendarCheck', 'Dashboard'],
+    ['grafik', 'trending', 'Grafik Perkembangan'],
+    ['rekap', 'fileText', 'Rekap Periode'],
+    ['peserta', 'users', 'Peserta (' + active.length + ')'],
+  ];
+  const detailDesc = {
+    tugas: 'Tugas yang berlaku di program ini dan urutannya di tampilan santri. Tambah/ubah tugas dari master tugas.',
+    dashboard: 'Potret satu hari: siapa sudah mengisi dan tugas mana yang paling banyak terlewat.',
+    grafik: 'Tren penyelesaian tugas wajib harian: per hari, per kelas, per santri, dan per tugas.',
+    rekap: 'Akumulasi capaian per santri pada rentang tanggal, lengkap dengan unduh sertifikat.',
+    peserta: 'Santri yang terdaftar aktif pada program ini. Hanya peserta aktif yang bisa mengisi mutabaah.',
+  }[dt];
+  const tugasSection = `
+      <div class="row-between" style="margin-bottom:8px"><strong>Tugas program (${m.tasks.length})</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
+      ${m.tasks.length ? `<p class="muted" style="font-size:12.5px;margin:0 0 8px">Geser baris (&#8942;&#8942;) ke atas/bawah untuk mengubah urutan tampilan tugas di sisi santri.</p><div class="table-wrap table-responsive"><table><thead><tr><th style="width:32px"></th><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody id="monTasksTbody">${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}`;
+  const pesertaRows = active.map((e) => `<tr data-hay="${escAttr(`${e.nama_santri || ''} ${e.nis || ''} ${e.kelas || ''} ${e.kelompok || ''}`.toLowerCase())}"><td data-label="Santri"><strong>${esc(e.nama_santri)}</strong>${e.nis ? `<div class="muted" style="font-size:12px">NIS ${esc(e.nis)}</div>` : ''}</td><td data-label="Kelas">${esc(e.kelas || '-')}</td><td data-label="Kelompok">${esc(e.kelompok || '-')}</td><td data-label="Status"><span class="badge badge-ok">Aktif</span></td><td data-label="Bergabung"><span class="num">${esc(String(e.joined_at || '').slice(0, 10) || '-')}</span></td></tr>`).join('');
+  const pesertaSection = `
+      <div class="row-between" style="margin-bottom:10px"><strong>Peserta (${active.length} aktif)</strong><button class="btn btn-sm" onclick="monEnrollForm()">${icon('users', 14)}<span>Daftarkan Santri</span></button></div>
+      ${active.length ? `<div class="search-row"><div class="search-box">${icon('search', 16)}<input class="input" id="monPesertaSearch" type="search" placeholder="Cari nama, NIS, kelas…" aria-label="Cari peserta" oninput="monFilterPeserta(this.value)" /></div><span class="muted" id="monPesertaCount" style="font-size:12px;white-space:nowrap">${active.length} peserta</span></div>
+      <div class="table-wrap table-responsive"><table id="monPesertaTable"><thead><tr><th>Santri</th><th>Kelas</th><th>Kelompok</th><th>Status</th><th>Bergabung</th></tr></thead><tbody>${pesertaRows}<tr class="mon-peserta-empty" style="display:none"><td colspan="5" class="empty">Tidak ada peserta yang cocok dengan pencarian.</td></tr></tbody></table></div>` : renderEmpty('users', 'Belum ada peserta', 'Daftarkan santri agar wali bisa mengisi mutabaah.')}`;
+  const sectionBody = dt === 'dashboard' ? monDashboardHtml()
+    : dt === 'grafik' ? monGrafikAdminHtml()
+    : dt === 'rekap' ? monRekapHtml()
+    : dt === 'peserta' ? pesertaSection
+    : tugasSection;
   return `
     <div class="card card-tahfidz">
-      <div class="row-between" style="margin-bottom:10px"><h3 style="margin:0;font-size:16px">${esc(prog.nama)}</h3><button class="btn btn-sm btn-outline" onclick="state.mon.progId='';render()">Tutup</button></div>
-      <div class="mon-jump" aria-label="Lompat ke seksi program">
-        ${[['mon-sec-tugas', 'Tugas Program'], ['mon-sec-dashboard', 'Dashboard Harian'], ['mon-sec-grafik', 'Grafik Perkembangan'], ['mon-sec-rekap', 'Rekap Periode'], ['mon-sec-peserta', 'Peserta']].map(([id, lbl]) => `<button type="button" class="btn btn-sm btn-outline" onclick="monScrollTo('${id}')">${esc(lbl)}</button>`).join('')}
+      <div class="mon-detail-head">
+        <div>
+          <h3>${esc(prog.nama)}</h3>
+          <div class="muted" style="font-size:12.5px">${esc(prog.tanggal_mulai)} s/d ${esc(prog.tanggal_selesai)} &middot; ${m.tasks.length} tugas &middot; ${active.length} peserta aktif</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="badge ${progBadge}">${esc(MON_PROG_STATUS[prog.status] || prog.status)}</span>
+          <button class="btn btn-sm btn-outline" onclick="state.mon.progId='';render()">Tutup</button>
+        </div>
       </div>
-      <div class="row-between mon-anchor" id="mon-sec-tugas" style="margin-bottom:4px"><strong>Tugas program</strong><button class="btn btn-sm" onclick="monAssignForm('')">${icon('plus', 14)}<span>Tambah / Atur Tugas</span></button></div>
-      ${m.tasks.length ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Geser baris (&#8942;&#8942;) ke atas/bawah untuk mengubah urutan tampilan tugas di sisi santri.</p><div class="table-wrap table-responsive"><table><thead><tr><th style="width:32px"></th><th>Tugas</th><th>Kategori</th><th>Pengaturan hari ini</th><th></th></tr></thead><tbody id="monTasksTbody">${taskRows}</tbody></table></div>` : renderEmpty('layers', 'Belum ada tugas', 'Pilih master tugas yang dipakai program ini.')}
-      ${monDashboardHtml()}
-      ${monGrafikAdminHtml()}
-      ${monRekapHtml()}
-      <div class="row-between mon-anchor" id="mon-sec-peserta" style="margin:16px 0 8px"><strong>Peserta (${active.length} aktif)</strong><button class="btn btn-sm" onclick="monEnrollForm()">${icon('users', 14)}<span>Daftarkan Santri</span></button></div>
-      ${active.length ? `<div class="muted" style="font-size:12px">${active.slice(0, 30).map((e) => esc(e.nama_santri) + ' (' + esc(e.kelas || '-') + ')').join(', ')}${active.length > 30 ? ' …' : ''}</div>` : renderEmpty('users', 'Belum ada peserta', 'Daftarkan santri agar wali bisa mengisi mutabaah.')}
+      <div class="subtabs admin-subtabs mon-detail-tabs" role="tablist" aria-label="Seksi detail program">
+        ${detailTabs.map(([k, ico, lbl]) => `<button type="button" role="tab" aria-selected="${dt === k}" class="subtab ${dt === k ? 'active' : ''}" onclick="monSetDetailTab('${esc(k)}')">${icon(ico, 15)}<span>${esc(lbl)}</span></button>`).join('')}
+      </div>
+      <p class="muted mon-sec-desc">${esc(detailDesc)}</p>
+      ${sectionBody}
     </div>`;
 }
 
@@ -851,7 +899,7 @@ async function loadMonDashboard() {
 function monDashboardHtml() {
   const m = state.mon;
   const tgl = m.dashTanggal || monToday();
-  const head = `<div class="row-between mon-anchor" id="mon-sec-dashboard" style="margin:16px 0 8px"><strong>Dashboard harian</strong>
+  const head = `<div class="row-between" style="margin:0 0 8px"><strong>Dashboard harian</strong>
     <div style="display:flex;gap:6px;align-items:center"><input class="input" id="md_tgl" type="date" value="${esc(tgl)}" /><button class="btn btn-sm" onclick="monDashGoto(document.getElementById('md_tgl').value)">Tampilkan</button></div></div>`;
   if (m.dashLoading) return head + renderEmpty('clock', 'Memuat dashboard', 'Mohon tunggu sebentar.');
   const d = m.dash;
@@ -868,7 +916,7 @@ function monDashboardHtml() {
 
 window.monDashGoto = (iso) => { state.mon.dashTanggal = iso; loadMonDashboard(); };
 
-window.monOpenProgram = (pid) => { state.mon.adminView = 'program'; state.mon.dash = null; state.mon.dashTanggal = ''; state.mon.rekap = null; state.mon.rekapDari = ''; state.mon.rekapSampai = ''; state.mon.grafik = null; state.mon.grafikDari = ''; state.mon.grafikSampai = ''; state.mon.grafikTab = 'harian'; loadMonProgramDetail(pid).then(loadMonDashboard).then(() => loadMonRekap()).then(() => loadMonGrafik()); };
+window.monOpenProgram = (pid) => { state.mon.adminView = 'program'; state.mon.detailTab = 'tugas'; state.mon.dash = null; state.mon.dashTanggal = ''; state.mon.rekap = null; state.mon.rekapDari = ''; state.mon.rekapSampai = ''; state.mon.grafik = null; state.mon.grafikDari = ''; state.mon.grafikSampai = ''; state.mon.grafikTab = 'harian'; loadMonProgramDetail(pid).then(loadMonDashboard).then(() => loadMonRekap()).then(() => loadMonGrafik()); };
 
 async function loadMonRekap() {
   const m = state.mon;
@@ -892,7 +940,7 @@ async function loadMonRekap() {
 
 function monRekapHtml() {
   const m = state.mon;
-  const head = `<div class="row-between mon-anchor" id="mon-sec-rekap" style="margin:16px 0 8px"><strong>Rekap periode</strong>
+  const head = `<div class="row-between" style="margin:0 0 8px"><strong>Rekap periode</strong>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input class="input" id="mr_dari" type="date" value="${esc(m.rekapDari || '')}" aria-label="Tanggal dari" /><input class="input" id="mr_sampai" type="date" value="${esc(m.rekapSampai || '')}" aria-label="Tanggal sampai" /><button class="btn btn-sm" onclick="monRekapGoto(document.getElementById('mr_dari').value, document.getElementById('mr_sampai').value)">Tampilkan</button></div></div>
     <p class="muted" style="font-size:12px;margin:0 0 8px">Rentang maksimal 92 hari. Kosongkan tanggal untuk memakai periode program. Hanya tugas wajib berfrekuensi harian yang dihitung.</p>`;
   if (m.rekapLoading) return head + renderEmpty('clock', 'Memuat rekap', 'Mohon tunggu sebentar.');
