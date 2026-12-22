@@ -60,6 +60,7 @@ const WALI_FEATURES = [
   { k: 'keu_mutasi_tabungan', label: 'Mutasi Tabungan', group: 'Menu Keuangan', parent: 'keuangan' },
   { k: 'keu_mutasi_tagihan_lain', label: 'Mutasi Tagihan Lain', group: 'Menu Keuangan', parent: 'keuangan' },
   { k: 'keu_riwayat', label: 'Riwayat Pembayaran', group: 'Menu Keuangan', parent: 'keuangan' },
+  { k: 'keu_rekening', label: 'No. Rekening', desc: 'Rekening resmi pondok untuk transfer + fitur salin nomor', group: 'Menu Keuangan', parent: 'keuangan' },
   { k: 'keu_kepulangan', label: 'Kartu Kepulangan', desc: 'Termasuk rencana bayar & angsuran kepulangan', group: 'Menu Keuangan', parent: 'keuangan' },
 ];
 const WALI_FEATURE_PARENT = {};
@@ -112,6 +113,7 @@ function keuanganSubEnabled(sub, akun) {
     return featureOn(byAkun[akun || state.keuAkun] || 'keu_mutasi_uang_saku');
   }
   if (sub === 'riwayat') return featureOn('keu_riwayat');
+  if (sub === 'rekening') return featureOn('keu_rekening');
   if (sub === 'kepulangan') return featureOn('keu_kepulangan');
   if (sub === 'tagihan') return featureOn('keu_tagihan');
   return true; // ringkas/tahun: cukup modul Keuangan
@@ -172,6 +174,8 @@ const ICON_PATHS = {
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  creditCard: '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/>',
 };
 
 function icon(name, size = 17) {
@@ -204,6 +208,7 @@ const FLAT_ICONS = {
   fileText: '<path fill="#6366f1" d="M6.4 2.4h7.2l4.8 4.8v14.4a1.8 1.8 0 0 1-1.8 1.8H6.4Z"/><path fill="#c7d2fe" d="M13.6 2.4v4.8h4.8Z"/><rect fill="#ffffff" x="8.8" y="10.4" width="6.4" height="1.8" rx=".9"/><rect fill="#ffffff" x="8.8" y="13.8" width="6.4" height="1.8" rx=".9"/><rect fill="#ffffff" x="8.8" y="17.2" width="4" height="1.8" rx=".9"/>',
   history: '<path d="M4.6 9.8a8.4 8.4 0 0 1 13.6-3.4" fill="none" stroke="#65a30d" stroke-width="2.6" stroke-linecap="round"/><polygon fill="#65a30d" points="18.6,3.2 18.8,7.4 14.8,6.4"/><circle fill="#65a30d" cx="12" cy="13.4" r="8"/><circle fill="#ecfcc5" cx="12" cy="13.4" r="5.6"/><path d="M12 13.4V10M12 13.4l2.6 1.7" stroke="#3f6212" stroke-width="2" stroke-linecap="round" fill="none"/>',
   ticket: '<rect fill="#f43f5e" x="2" y="6.6" width="20" height="10.8" rx="3"/><path d="M15.4 7.4v9.2" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="2.4 2.2" stroke-linecap="round"/><circle fill="#ffffff" cx="7.6" cy="12" r="2.5"/><rect fill="#ffffff" x="11" y="10" width="2.6" height="1.6" rx=".8"/><rect fill="#ffffff" x="11" y="12.8" width="2.6" height="1.6" rx=".8"/>',
+  creditCard: '<rect fill="#1d4ed8" x="2.2" y="5" width="19.6" height="14" rx="2.6"/><rect fill="#3b82f6" x="2.2" y="8.2" width="19.6" height="3"/><rect fill="#93c5fd" x="2.2" y="16.4" width="19.6" height="2.6"/><rect fill="#dbeafe" x="4.8" y="13" width="6.6" height="2.2" rx="1.1"/><circle fill="#f59e0b" cx="17.4" cy="14.1" r="2.2"/><circle fill="#fbbf24" cx="19.8" cy="14.1" r="2.2"/>',
 };
 
 function flatIcon(name, size = 22) {
@@ -487,6 +492,8 @@ async function loadTahfidz() {
 
 async function loadKeuangan(sub = state.keuSub) {
   if (!keuanganSubEnabled(sub)) return;
+  // No. Rekening bersifat statis (bukan data santri) — cukup render, tanpa API.
+  if (sub === 'rekening') { render(); return; }
   const ch = activeChild();
   if (!ch) return;
   delete state.keuData[`err:${sub}`]; // error percobaan sebelumnya jangan menutupi data hasil retry
@@ -991,6 +998,7 @@ function keuanganMenuItems() {
     ['mutasi', 'tabungan', 'landmark', 'Mutasi Tabungan', 'Saldo & mutasi', 'sky'],
     ['mutasi', 'tagihan-lain', 'fileText', 'Mutasi Tagihan Lain', 'Saldo & mutasi', 'indigo'],
     ['riwayat', '', 'history', 'Riwayat Pembayaran', 'Yang sudah dibayar', 'sage'],
+    ['rekening', '', 'creditCard', 'No. Rekening', 'Transfer pembayaran', 'sky'],
     ['kepulangan', '', 'ticket', 'Kartu Kepulangan', 'Rencana & angsuran', 'rose'],
   ].filter(([msub, akun]) => keuanganSubEnabled(msub, akun || undefined));
 }
@@ -1771,6 +1779,45 @@ function suratKesanggupanHtml(data) {
   return pnHtml + kesHtml;
 }
 
+/* Rekening resmi pondok untuk transfer pembayaran (data statis).
+   Logo diambil dari file SVG resmi masing-masing bank di assets/img/. */
+const BANK_REKENING = [
+  { kode: 'BSI', nama: 'Bank Syariah Indonesia', logo: 'assets/img/bank-bsi.svg', no: '7173210064', atasNama: 'PONDOK PESANTREN ASH SHIDDIQ' },
+  { kode: 'BRI', nama: 'Bank Rakyat Indonesia', logo: 'assets/img/bank-bri.svg', no: '698001021890539', atasNama: 'PONDOK PESANTREN ASH SHIDDIQ' },
+];
+
+function rekeningBodyHtml() {
+  return `
+    <div class="card card-keuangan">
+      <div class="card-header">
+        <h2 class="card-title"><span class="card-ico card-ico-amber">${flatIcon('creditCard', 22)}</span><span>No. Rekening</span></h2>
+      </div>
+      <div class="alert alert-ok" style="margin-bottom:12px">
+        ${icon('check', 16)}<span>Transfer pembayaran ke salah satu rekening resmi pondok di bawah ini, lalu serahkan bukti transfer kepada bendahara.</span>
+      </div>
+      <div class="rek-list">
+        ${BANK_REKENING.map((b) => `
+          <div class="rek-card">
+            <div class="rek-head">
+              <img class="rek-logo" src="${b.logo}" alt="Logo ${escAttr(b.kode)}" onerror="this.remove()" />
+              <div class="rek-bank">
+                <div class="rek-bank-name">${esc(b.nama)}</div>
+                <span class="badge badge-info">${esc(b.kode)}</span>
+              </div>
+            </div>
+            <div class="rek-body">
+              <div class="rek-label">No. Rekening</div>
+              <div class="rek-no">${esc(b.no)}</div>
+              <div class="rek-an">A.n : ${esc(b.atasNama)}</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline rek-copy" onclick="copyRekening('${escAttr(b.no)}', this)">
+              ${icon('copy', 15)}<span>Salin No. Rekening</span>
+            </button>
+          </div>`).join('')}
+      </div>
+    </div>`;
+}
+
 function renderWaliKeuangan() {
   const ch = activeChild();
   if (!ch) return '';
@@ -1783,10 +1830,12 @@ function renderWaliKeuangan() {
   const data = state.keuData[cacheKey];
   const errMsg = state.keuData[`err:${sub}`];
 
-  const yearSelect = keuanganYearSelectHtml();
+  const yearSelect = sub === 'rekening' ? '' : keuanganYearSelectHtml();
 
   let bodyHtml = '';
-  if (errMsg) {
+  if (sub === 'rekening') {
+    bodyHtml = rekeningBodyHtml();
+  } else if (errMsg) {
     bodyHtml = `<div class="card"><div class="alert alert-warn">${icon('alert', 16)}<span>${esc(errMsg)}</span></div></div>`;
   } else if (!data) {
     bodyHtml = `<div class="card">${renderEmpty('wallet', 'Memuat data keuangan', 'Mengambil rincian tagihan dan saldo santri.')}</div>`;
@@ -2735,7 +2784,7 @@ window.closeKeuSub = () => {
 
 window.goKeuanganSub = (sub, akun = '') => {
   if (!keuanganSubEnabled(sub, akun || undefined)) {
-    const keyBySub = { tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', kepulangan: 'keu_kepulangan', mutasi: ({ 'uang-saku': 'keu_mutasi_uang_saku', 'tabungan': 'keu_mutasi_tabungan', 'tagihan-lain': 'keu_mutasi_tagihan_lain' })[akun || state.keuAkun] || 'keu_mutasi_uang_saku' };
+    const keyBySub = { tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', rekening: 'keu_rekening', kepulangan: 'keu_kepulangan', mutasi: ({ 'uang-saku': 'keu_mutasi_uang_saku', 'tabungan': 'keu_mutasi_tabungan', 'tagihan-lain': 'keu_mutasi_tagihan_lain' })[akun || state.keuAkun] || 'keu_mutasi_uang_saku' };
     return featureOffToast(keyBySub[sub] || 'keuangan');
   }
   state.keuSub = sub;
@@ -2751,6 +2800,42 @@ window.goKeuanganSub = (sub, akun = '') => {
 window.toggleSaldo = () => {
   state.saldoVisible = !state.saldoVisible;
   render();
+};
+
+/* Salin nomor rekening ke clipboard (navigator.clipboard, fallback textarea). */
+window.copyRekening = async (no, btn) => {
+  const teks = String(no || '').trim();
+  if (!teks) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(teks);
+      ok = true;
+    }
+  } catch (e) { ok = false; }
+  if (!ok) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = teks;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e) { ok = false; }
+  }
+  if (ok) {
+    if (btn) {
+      const asli = btn.innerHTML;
+      btn.innerHTML = `${icon('check', 15)}<span>Tersalin!</span>`;
+      setTimeout(() => { if (btn.isConnected) btn.innerHTML = asli; }, 1600);
+    }
+    toast(`Nomor rekening ${teks} berhasil disalin.`, 'ok');
+  } else {
+    toast(`Gagal menyalin. Silakan salin manual: ${teks}`, 'bad');
+  }
 };
 
 /* Bersihkan Cache Storage + service worker lama, lalu muat ulang dengan
@@ -2774,7 +2859,7 @@ window.resetAppCache = async () => {
   setTimeout(() => location.replace(u.toString()), 350);
 };
 window.setKeuSub = (sub) => {
-  if (!keuanganSubEnabled(sub)) return featureOffToast({ tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', kepulangan: 'keu_kepulangan' }[sub] || 'keuangan');
+  if (!keuanganSubEnabled(sub)) return featureOffToast({ tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', rekening: 'keu_rekening', kepulangan: 'keu_kepulangan' }[sub] || 'keuangan');
   state.keuSub = sub; state.keuOpen = true; render(); loadKeuangan(sub);
 };
 window.setKeuAkun = (akun) => {

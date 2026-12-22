@@ -94,6 +94,7 @@ function waliFeatureCatalog(): array {
         'keu_mutasi_tabungan' => ['label' => 'Mutasi Tabungan', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
         'keu_mutasi_tagihan_lain' => ['label' => 'Mutasi Tagihan Lain', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
         'keu_riwayat' => ['label' => 'Riwayat Pembayaran', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
+        'keu_rekening' => ['label' => 'No. Rekening', 'desc' => 'Rekening resmi pondok untuk transfer + fitur salin nomor', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
         'keu_kepulangan' => ['label' => 'Kartu Kepulangan', 'desc' => 'Termasuk rencana bayar & angsuran kepulangan', 'group' => 'Menu Keuangan', 'parent' => 'keuangan'],
     ];
 }
