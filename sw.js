@@ -1,4 +1,4 @@
-const CACHE_NAME = 'portalwali-shell-v61';
+const CACHE_NAME = 'portalwali-shell-v62';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -6,7 +6,7 @@ const SHELL_ASSETS = [
   './assets/css/style.css?v=56',
   './assets/js/surah.js?v=40',
   './assets/js/pageData.js?v=40',
-  './assets/js/app.js?v=52',
+  './assets/js/app.js?v=53',
   './assets/js/monitoring.js?v=59'
 ];
 

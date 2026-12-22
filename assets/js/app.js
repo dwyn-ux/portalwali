@@ -31,6 +31,8 @@ const state = {
   deferredPrompt: null,
   loading: false,
   saldoVisible: false,
+  updateReady: false, // true bila ada rilis baru terdeteksi (SW berubah) — tampilkan peringatan Update
+  swReg: null,
 };
 
 /* ---------------- Katalog fitur frontend wali (toggle admin) ----------------
@@ -253,9 +255,34 @@ function applyAppIcons() {
   } catch (e) {}
 }
 
-/* ---------------- PWA Service Worker & Install ---------------- */
+/* ---------------- PWA Service Worker & Install ----------------
+   Deteksi pembaruan: setiap kali ada perubahan aplikasi (file sw.js
+   berubah karena versi cache dinaikkan), service worker baru terpasang
+   dan peringatan "Update" ditampilkan — tidak ada reload paksa, wali
+   yang menekan tombol Update. */
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    state.swReg = reg;
+    const swLamaAda = !!reg.active; // SW lama = ini pembaruan, bukan instalasi pertama
+    const tandaiUpdate = () => {
+      if (state.updateReady || !swLamaAda) return;
+      state.updateReady = true;
+      render();
+      toast('Pembaruan aplikasi tersedia — ketuk tombol Update.', 'ok');
+    };
+    const cekUpdate = () => reg.update().catch(() => {});
+    cekUpdate();
+    setInterval(cekUpdate, 30 * 60 * 1000); // periksa tiap 30 menit
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) cekUpdate(); });
+    reg.addEventListener('updatefound', () => {
+      const sw = reg.installing;
+      if (!sw) return;
+      sw.addEventListener('statechange', () => {
+        if (sw.state === 'installed' || sw.state === 'activated') tandaiUpdate();
+      });
+    });
+    navigator.serviceWorker.addEventListener('controllerchange', tandaiUpdate);
+  }).catch(() => {});
 }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -1093,6 +1120,18 @@ window.goEditProfile = () => {
   setTimeout(() => { if (typeof openProfileModal === 'function') openProfileModal(); }, 60);
 };
 
+/* Peringatan pembaruan di Beranda: muncul otomatis setiap ada perubahan
+   aplikasi (rilis baru terdeteksi). Tombol aksinya bernama Update. */
+function renderUpdateAlert() {
+  if (!state.updateReady) return '';
+  return `
+    <div class="alert alert-warn" role="alert" style="margin-bottom:12px">
+      ${icon('alert', 16)}
+      <span><strong>Pembaruan aplikasi tersedia.</strong> Ada perubahan pada aplikasi — ketuk Update untuk memuat versi terbaru (cache lama dibersihkan, sesi login tetap aman).</span>
+    </div>
+    <button type="button" class="btn btn-block" style="margin-bottom:14px" onclick="resetAppCache()">${icon('download', 16)}<span>Update Aplikasi</span></button>`;
+}
+
 function renderWaliBeranda() {
   const ch = activeChild();
   if (!ch) return '';
@@ -1221,6 +1260,7 @@ function renderWaliBeranda() {
 
   return `
     ${renderNameAlert()}
+    ${renderUpdateAlert()}
     <section class="hero-bank" aria-label="Saldo dan tagihan">
       <div class="hero-top">
         <span class="avatar-mono avatar-hero" aria-hidden="true">${esc(initials(namaSantri))}</span>
@@ -2039,9 +2079,12 @@ function renderWaliAkun() {
     ${installSection}
 
     <div class="card">
-      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Tampilan Lama / Tidak Berubah?</span></h2></div>
-      <p class="muted" style="font-size:13px;margin:0 0 12px">Bersihkan cache aplikasi yang tersimpan di HP lalu muat ulang segar. Sesi login Anda tetap aman, tidak perlu login ulang.</p>
-      <button type="button" class="btn btn-outline" style="width:100%" onclick="resetAppCache()">${icon('refresh', 16)}<span>Reset Cache Aplikasi</span></button>
+      <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Update Aplikasi</span></h2></div>
+      ${state.updateReady ? `
+      <div class="alert alert-warn" style="margin-bottom:12px">${icon('alert', 16)}<span><strong>Pembaruan tersedia.</strong> Ada perubahan pada aplikasi. Ketuk tombol Update untuk memuat versi terbaru (cache lama dibersihkan, sesi login tetap aman).</span></div>
+      <button type="button" class="btn" style="width:100%" onclick="resetAppCache()">${icon('download', 16)}<span>Update Aplikasi</span></button>`
+      : `<p class="muted" style="font-size:13px;margin:0 0 12px">Aplikasi sudah versi terbaru. Peringatan <strong>Update</strong> akan muncul otomatis di halaman ini setiap ada perubahan aplikasi.</p>
+      <button type="button" class="btn btn-outline" style="width:100%" onclick="checkAppUpdate()">${icon('refresh', 16)}<span>Periksa Pembaruan</span></button>`}
     </div>
 
     <div class="card card-tahfidz">
@@ -2318,9 +2361,12 @@ function renderAdmin() {
         </form>
       </div>
       <div class="card">
-        <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Reset Cache Aplikasi</span></h2></div>
-        <p class="muted" style="font-size:13px;margin:0 0 12px">Bila tampilan tidak berubah setelah pembaruan, bersihkan cache browser HP ini lalu muat ulang segar (sesi login tetap aman).</p>
-        <button type="button" class="btn btn-outline" onclick="resetAppCache()">${icon('refresh', 15)}<span>Reset Cache Aplikasi</span></button>
+        <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-amber">${icon('refresh', 16)}</span><span>Update Aplikasi</span></h2></div>
+        ${state.updateReady ? `
+        <div class="alert alert-warn" style="margin-bottom:12px">${icon('alert', 16)}<span><strong>Pembaruan tersedia.</strong> Ada perubahan pada aplikasi. Ketuk Update untuk memuat versi terbaru (cache lama dibersihkan, sesi login tetap aman).</span></div>
+        <button type="button" class="btn" onclick="resetAppCache()">${icon('download', 15)}<span>Update Aplikasi</span></button>`
+        : `<p class="muted" style="font-size:13px;margin:0 0 12px">Aplikasi sudah versi terbaru. Peringatan <strong>Update</strong> akan muncul otomatis setiap ada perubahan aplikasi (rilis baru).</p>
+        <button type="button" class="btn btn-outline" onclick="checkAppUpdate()">${icon('refresh', 15)}<span>Periksa Pembaruan</span></button>`}
       </div>`;
   }
 
@@ -2916,6 +2962,8 @@ window.copyRekening = async (no, btn) => {
 /* Bersihkan Cache Storage + service worker lama, lalu muat ulang dengan
    parameter versi baru. Token sesi (localStorage) sengaja TIDAK dihapus. */
 window.resetAppCache = async () => {
+  // Peringatan sebelum cache dibersihkan & aplikasi dimuat ulang.
+  if (!confirm('Update aplikasi akan membersihkan cache lama lalu memuat ulang halaman. Sesi login Anda tetap aman. Lanjutkan?')) return;
   try {
     if ('caches' in window) {
       const keys = await caches.keys();
@@ -2928,10 +2976,26 @@ window.resetAppCache = async () => {
       await Promise.all(regs.map((r) => r.unregister()));
     }
   } catch (e) {}
-  toast('Cache aplikasi dibersihkan, memuat ulang…', 'ok');
+  toast('Pembaruan diterapkan — memuat ulang aplikasi…', 'ok');
   const u = new URL(location.href);
   u.searchParams.set('_v', String(Date.now()));
   setTimeout(() => location.replace(u.toString()), 350);
+};
+
+/* Periksa pembaruan manual dari kartu Update (tab Akun / panel Admin). */
+window.checkAppUpdate = async () => {
+  const reg = state.swReg;
+  if (!reg || !('serviceWorker' in navigator)) {
+    toast('Pemeriksaan pembaruan tidak tersedia di peramban ini.', 'bad');
+    return;
+  }
+  try {
+    await reg.update();
+    if (state.updateReady) toast('Pembaruan tersedia — ketuk tombol Update.', 'ok');
+    else toast('Aplikasi sudah versi terbaru.', 'ok');
+  } catch (e) {
+    toast('Gagal memeriksa pembaruan. Coba lagi nanti.', 'bad');
+  }
 };
 window.setKeuSub = (sub) => {
   if (!keuanganSubEnabled(sub)) return featureOffToast({ tagihan: 'keu_tagihan', riwayat: 'keu_riwayat', rekening: 'keu_rekening', kepulangan: 'keu_kepulangan' }[sub] || 'keuangan');
