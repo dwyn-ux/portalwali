@@ -1,5 +1,5 @@
 :root {
-  --bg: #1d4ed8;
+  --bg: linear-gradient(150deg, #0b1633 0%, #162d6b 38%, #1a4789 70%, #0d5c63 100%);
   --surface: #ffffff;
   --surface-subtle: #f7faf9;
   --surface-muted: #ebf0ee;
@@ -53,13 +53,65 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
+  min-height: 100%;
+  background: #0b1633;
+  background-image: var(--bg);
+  background-attachment: fixed;
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+body {
+  position: relative;
+}
+
+/* Lapisan aurora ambient & pola geometris modern */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+body::before {
+  background:
+    radial-gradient(620px 420px at 88% 8%, rgba(16, 185, 129, 0.24), transparent 65%),
+    radial-gradient(560px 420px at 10% 85%, rgba(56, 189, 248, 0.20), transparent 65%),
+    radial-gradient(420px 300px at 52% 44%, rgba(245, 158, 11, 0.09), transparent 70%);
+  animation: bgAuroraDrift 22s ease-in-out infinite alternate;
+}
+
+body::after {
+  opacity: 0.65;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.065' stroke-width='1'%3E%3Cpath d='M48 6L60 36L90 48L60 60L48 90L36 60L6 48L36 36Z'/%3E%3Crect x='24' y='24' width='48' height='48' transform='rotate(45 48 48)'/%3E%3Ccircle cx='48' cy='48' r='10'/%3E%3Ccircle cx='0' cy='0' r='12'/%3E%3Ccircle cx='96' cy='0' r='12'/%3E%3Ccircle cx='0' cy='96' r='12'/%3E%3Ccircle cx='96' cy='96' r='12'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 96px 96px;
+}
+
+body.tab-keuangan::before {
+  background:
+    radial-gradient(620px 420px at 88% 8%, rgba(59, 130, 246, 0.28), transparent 65%),
+    radial-gradient(560px 420px at 10% 85%, rgba(14, 165, 233, 0.24), transparent 65%),
+    radial-gradient(420px 300px at 50% 45%, rgba(99, 102, 241, 0.14), transparent 70%);
+}
+
+@keyframes bgAuroraDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-1.5%, 1.5%, 0) scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; }
+}
+
+#app {
+  position: relative;
+  z-index: 1;
 }
 
 .card, .child-bar, .bottom-nav, .login-card, .modal,
@@ -99,9 +151,12 @@ a:focus-visible {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
   color: var(--ink);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 16px rgba(8, 19, 43, 0.10);
   padding: 10px 16px;
 }
 
@@ -243,12 +298,12 @@ a:focus-visible {
 
 /* ---------------- Cards & Grids ---------------- */
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 16px;
   padding: 16px;
   margin-bottom: 14px;
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 8px 24px rgba(8, 19, 43, 0.12), 0 1px 2px rgba(8, 19, 43, 0.06);
 }
 
 .card-tahfidz {
@@ -571,6 +626,12 @@ body.tab-keuangan .stat-rose .stat-value {
   border-color: var(--primary);
 }
 
+/* Di HP subtab admin membungkus (wrap) agar semua terlihat tanpa geser horizontal */
+@media (max-width: 640px) {
+  .subtabs { flex-wrap: wrap; overflow-x: visible; }
+  .subtab { flex: 1 1 auto; justify-content: center; }
+}
+
 /* ---------------- Lists & Badges ---------------- */
 .list-item {
   border-bottom: 1px solid var(--border);
@@ -831,8 +892,11 @@ select.input:focus {
   left: 0;
   right: 0;
   z-index: 40;
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 -6px 20px rgba(8, 19, 43, 0.12);
   display: flex;
   justify-content: space-around;
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
@@ -879,18 +943,20 @@ select.input:focus {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
-  background: var(--bg);
+  background: transparent;
 }
 
 .login-card {
   width: 100%;
   max-width: 400px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-top: 3px solid var(--primary);
-  border-radius: 14px;
-  padding: 26px 22px;
-  box-shadow: var(--shadow-sm);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-top: 4px solid var(--primary);
+  border-radius: 18px;
+  padding: 28px 24px;
+  box-shadow: 0 24px 48px rgba(5, 12, 34, 0.34);
 }
 
 .login-head {
@@ -899,11 +965,15 @@ select.input:focus {
 }
 
 .login-head img {
-  width: 56px;
-  height: 56px;
+  width: 62px;
+  height: 62px;
   object-fit: contain;
-  margin-bottom: 10px;
-  border-radius: 10px;
+  margin-bottom: 12px;
+  padding: 5px;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid rgba(12, 107, 88, 0.18);
+  box-shadow: 0 8px 20px rgba(12, 107, 88, 0.18);
 }
 
 .login-head h1 {
@@ -1089,6 +1159,13 @@ tr:last-child td {
   max-width: 420px;
 }
 
+/* Modal pratinjau dokumen (Kartu Kepulangan / Sertifikat) tampil penuh tanpa terpotong */
+.modal:has(.kk-wrap) {
+  max-width: 720px;
+  max-height: 94vh;
+  padding: 14px;
+}
+
 /* ---------------- Toast ---------------- */
 .toast-container {
   position: fixed;
@@ -1196,7 +1273,21 @@ tr:last-child td {
     radial-gradient(420px 220px at 105% -10%, rgba(255,255,255,0.22), transparent 60%),
     radial-gradient(300px 200px at -10% 115%, rgba(255,255,255,0.14), transparent 60%),
     linear-gradient(135deg, var(--hero-1) 0%, var(--hero-2) 55%, var(--hero-3) 100%);
-  box-shadow: 0 12px 28px rgba(11, 90, 77, 0.28);
+  box-shadow: 0 14px 32px rgba(4, 32, 26, 0.32);
+}
+
+.hero-bank::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cpath d='M40 6L49 31L74 40L49 49L40 74L31 49L6 40L31 31Z' fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 80px 80px;
+}
+
+.hero-bank > * {
+  position: relative;
+  z-index: 1;
 }
 
 .hero-top {
@@ -1747,6 +1838,12 @@ tr:last-child td {
 /* Kartu Kepulangan (pratinjau resmi + cetak) */
 .kk-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle); padding: 10px; }
 
+.kk-wrap .kk-kartu:not(.kk-force-wide) {
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
+
 .kk-kartu {
   width: 640px;
   background: #ffffff;
@@ -1828,6 +1925,26 @@ tr:last-child td {
 }
 
 #kkPrintRoot { display: none; }
+
+/* Rekap Monitoring: tabel khusus cetak/PDF (di dalam #kkPrintRoot) */
+.mon-print { color: #111; font-size: 12px; }
+.mon-print h2 { font-size: 18px; margin: 0 0 6px; }
+.mon-print table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.mon-print th, .mon-print td { border: 1px solid #999; padding: 6px 8px; text-align: left; }
+.mon-print th { background: #eee; }
+
+/* Sertifikat Monitoring (dialog + cetak) */
+.mon-cert { background: #fff; color: #111; border: 3px double #555; padding: 28px 24px; text-align: center; }
+.mon-cert-lembaga { font-weight: 700; letter-spacing: .5px; text-transform: uppercase; font-size: 14px; }
+.mon-cert h2 { margin: 12px 0 2px; font-size: 30px; letter-spacing: 5px; }
+.mon-cert-sub { color: #555; margin-bottom: 16px; }
+.mon-cert-nama { font-size: 24px; font-weight: 800; margin: 8px 0 4px; border-bottom: 2px solid #111; display: inline-block; padding: 0 20px 4px; }
+.mon-cert-row { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; margin-top: 26px; font-size: 12px; color: #444; }
+.mon-drag-row { transition: background 120ms ease, opacity 120ms ease; }
+.mon-drag-handle { cursor: grab; color: var(--muted); text-align: center; font-weight: 700; letter-spacing: 1px; user-select: none; touch-action: none; padding: 8px 10px; }
+.mon-drag-handle:active { cursor: grabbing; }
+.mon-drag-row.mon-dragging { opacity: 0.45; }
+.mon-drag-row.mon-drag-over td { border-top: 2px solid var(--primary); background: var(--primary-tint); }
 
 .kk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .kk-actions .btn { flex: 1 1 auto; }
@@ -2170,6 +2287,8 @@ tr:last-child td {
 }
 .switch input:checked + .switch-track { background: var(--primary); border-color: var(--primary-dark); }
 .switch input:checked + .switch-track::after { transform: translateX(20px); }
+.switch input:indeterminate + .switch-track { background: var(--primary); border-color: var(--primary-dark); opacity: .55; }
+.switch input:indeterminate + .switch-track::after { transform: translateX(10px); }
 .switch input:focus-visible + .switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
 .switch input:disabled { cursor: not-allowed; }
 .switch input:disabled + .switch-track { opacity: .6; }

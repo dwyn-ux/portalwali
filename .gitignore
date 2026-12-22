@@ -6,5 +6,7 @@ data/*.sqlite
 data/*.sqlite-wal
 data/*.sqlite-shm
 data/.portal_key
+data/backup-*/
 assets/img/logo-custom.*
 assets/img/.stock/
+snapgent-extension/

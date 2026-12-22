@@ -6,6 +6,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/upstream.php';
+require_once __DIR__ . '/monitoring.php';
 
 /* URL gambar profil Keuangan (logo/ttd/cap) dikirim relatif terhadap origin
    server Keuangan — jadikan absolut supaya tampil dari origin Portal Wali. */
@@ -93,7 +94,7 @@ try {
                 'scope' => '../',
                 'display' => 'standalone',
                 'background_color' => '#f5f7f6',
-                'theme_color' => '#0f6b5e',
+                'theme_color' => '#1e40af',
                 'icons' => $icons,
             ]);
             break;
@@ -397,6 +398,17 @@ try {
                 $allowed = [];
                 if (isset($b['nama_pesantren'])) $allowed['nama_pesantren'] = (string)$b['nama_pesantren'];
                 if (isset($b['subjudul'])) $allowed['subjudul'] = (string)$b['subjudul'];
+                /* Setting sertifikat Monitoring: ambang persen 0-100, izin wali mengunduh sendiri, penandatangan. */
+                if (isset($b['mon_cert_min_persen'])) {
+                    if (!is_numeric($b['mon_cert_min_persen']) || (float)$b['mon_cert_min_persen'] < 0 || (float)$b['mon_cert_min_persen'] > 100) err('Ambang sertifikat harus angka 0-100.', 400);
+                    $allowed['mon_cert_min_persen'] = (string)(int)(float)$b['mon_cert_min_persen'];
+                }
+                if (isset($b['mon_cert_wali_unduh'])) {
+                    $wOff = $b['mon_cert_wali_unduh'] === false || $b['mon_cert_wali_unduh'] === 0 || $b['mon_cert_wali_unduh'] === '0' || $b['mon_cert_wali_unduh'] === 'off';
+                    $allowed['mon_cert_wali_unduh'] = $wOff ? '0' : '1';
+                }
+                if (isset($b['mon_cert_penandatangan_nama'])) $allowed['mon_cert_penandatangan_nama'] = substr(trim(strip_tags((string)$b['mon_cert_penandatangan_nama'])), 0, 150);
+                if (isset($b['mon_cert_penandatangan_jabatan'])) $allowed['mon_cert_penandatangan_jabatan'] = substr(trim(strip_tags((string)$b['mon_cert_penandatangan_jabatan'])), 0, 100);
                 /* Toggle fitur frontend wali: hanya kunci katalog yang diterima,
                    nilai selain "mati" dianggap aktif. */
                 if (isset($b['features']) && is_array($b['features'])) {
@@ -836,6 +848,7 @@ try {
             break;
 
         default:
+            if (monitoringHandle($action, $method)) break;
             err('Unknown action', 404);
     }
 } catch (Throwable $e) {

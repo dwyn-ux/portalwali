@@ -8,7 +8,7 @@ const TOKEN_KEY = 'portalwali_token';
 const state = {
   token: localStorage.getItem(TOKEN_KEY) || '',
   user: null,
-  settings: { nama_pesantren: 'Pondok Pesantren', subjudul: 'Portal Wali Santri Terpadu', logo: '', logo_v: '', logo_icons: '' },
+  settings: { nama_pesantren: 'Pondok Pesantren', subjudul: 'Portal Wali Santri Terpadu', logo: '', logo_v: '', logo_icons: '', mon_cert_min_persen: '75', mon_cert_wali_unduh: '1', mon_cert_penandatangan_nama: '', mon_cert_penandatangan_jabatan: '' },
   features: {}, // peta efektif fitur wali dari server (kunci tidak ada = aktif, kompatibel data lama)
   children: [],
   activeChildId: '',
@@ -41,6 +41,7 @@ const state = {
 const WALI_FEATURES = [
   { k: 'tahfidz', label: 'Tab & Menu Tahfidz', group: 'Modul Utama' },
   { k: 'keuangan', label: 'Tab & Menu Keuangan', group: 'Modul Utama' },
+  { k: 'monitoring', label: 'Tab & Menu Monitoring Santri', desc: 'Mutabaah harian santri yang diisi wali', group: 'Modul Utama' },
   { k: 'beranda_saldo', label: 'Saldo di Beranda', desc: 'Hero total saldo + chip Uang Saku / Tabungan / Tagihan Lain', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_tagihan', label: 'Tagihan Bulan Berjalan di Beranda', desc: 'Kartu tagihan bulan ini, tunggakan & progress pembayaran', group: 'Beranda', parent: 'keuangan' },
   { k: 'beranda_ringkasan_tahfidz', label: 'Ringkasan Tahfidz di Beranda', group: 'Beranda', parent: 'tahfidz' },
@@ -370,12 +371,12 @@ async function apiFetch(action, opts = {}) {
   params.set('action', action);
   const headers = { ...(opts.headers || {}) };
   if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.body !== undefined && !(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   const res = await fetch(`${API_BASE}?${params.toString()}`, {
     method: opts.method || (opts.body !== undefined ? 'POST' : 'GET'),
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.body !== undefined ? (opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body)) : undefined,
   });
 
   const data = await res.json().catch(() => ({}));
@@ -2113,6 +2114,7 @@ function renderAdmin() {
     <div class="subtabs">
       <button class="subtab ${state.tab === 'sync' ? 'active' : ''}" onclick="switchAdminTab('sync')">${icon('sync', 15)}<span>Sinkronisasi Santri</span></button>
       <button class="subtab ${state.tab === 'wali' ? 'active' : ''}" onclick="switchAdminTab('wali')">${icon('users', 15)}<span>Akun Wali (${state.adminWaliList.length})</span></button>
+      <button class="subtab ${state.tab === 'monitoring' ? 'active' : ''}" onclick="switchAdminTab('monitoring')">${icon('target', 15)}<span>Monitoring</span></button>
       <button class="subtab ${state.tab === 'settings' ? 'active' : ''}" onclick="switchAdminTab('settings')">${icon('settings', 15)}<span>Pengaturan</span></button>
     </div>
   `;
@@ -2131,7 +2133,9 @@ function renderAdmin() {
   }
 
   let body = '';
-  if (state.tab === 'sync') {
+  if (state.tab === 'monitoring') {
+    body = typeof renderAdminMonitoring === 'function' ? renderAdminMonitoring() : '';
+  } else if (state.tab === 'sync') {
     const s = state.adminSync;
     if (!s) {
       body = `<div class="card">${renderEmpty('sync', 'Memuat data santri', 'Menghubungkan ke server Tahfidzku dan Keuangan.')}</div>`;
@@ -2260,6 +2264,23 @@ function renderAdmin() {
           <button class="btn" type="submit">Simpan Pengaturan</button>
         </form>
       </div>
+      <div class="card card-akun">
+        <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-emerald">${icon('fileText', 16)}</span><span>Sertifikat Monitoring</span></h2></div>
+        <p class="muted" style="font-size:13px;margin:0 0 10px">Atur sertifikat penyelesaian program Monitoring: ambang capaian minimum, izin wali mengunduh sertifikat anaknya sendiri, dan penandatangan yang tampil pada sertifikat.</p>
+        <form id="cert-settings-form">
+          <div class="field"><label for="set-cert-min">Ambang Sertifikat (%)</label><input class="input" id="set-cert-min" type="number" min="0" max="100" step="1" value="${esc(state.settings.mon_cert_min_persen ?? '75')}" /></div>
+          <div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="set-cert-wali" ${String(state.settings.mon_cert_wali_unduh ?? '1') !== '0' ? 'checked' : ''} /> Wali boleh mengunduh sertifikat anaknya sendiri</label><p class="muted" style="font-size:12px;margin:4px 0 0">Bila dimatikan, sertifikat hanya diterbitkan admin dari rekap Monitoring.</p></div>
+          <div class="grid-2">
+            <div class="field"><label for="set-cert-ttd-nama">Penandatangan (nama)</label><input class="input" id="set-cert-ttd-nama" maxlength="150" value="${esc(state.settings.mon_cert_penandatangan_nama)}" placeholder="Kosongkan bila tanpa tanda tangan" /></div>
+            <div class="field"><label for="set-cert-ttd-jabatan">Jabatan Penandatangan</label><input class="input" id="set-cert-ttd-jabatan" maxlength="100" value="${esc(state.settings.mon_cert_penandatangan_jabatan)}" placeholder="Contoh: Pengasuh" /></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn" type="submit">Simpan Setting Sertifikat</button>
+            <button class="btn btn-outline" type="button" id="cert-preview-btn">${icon('fileText', 15)}<span>Pratinjau Sertifikat</span></button>
+          </div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Pratinjau memakai isian form saat ini (boleh sebelum disimpan) dengan data contoh — nama santri, program, dan capaian di pratinjau bukan data asli.</p>
+        </form>
+      </div>
       ${renderSettingsFeaturesCard()}
       <div class="card card-akun">
         <div class="card-header"><h2 class="card-title"><span class="card-ico card-ico-sky">${icon('image', 16)}</span><span>Logo &amp; Ikon Aplikasi</span></h2></div>
@@ -2312,8 +2333,9 @@ function renderBottomNav() {
     ['beranda', 'home', 'Beranda'],
     ['tahfidz', 'book', 'Tahfidz'],
     ['keuangan', 'landmark', 'Keuangan'],
+    ['monitoring', 'target', 'Monitoring'],
     ['akun', 'user', 'Akun'],
-  ].filter(([id]) => id === 'tahfidz' ? featureOn('tahfidz') : id === 'keuangan' ? featureOn('keuangan') : true);
+  ].filter(([id]) => id === 'tahfidz' ? featureOn('tahfidz') : id === 'keuangan' ? featureOn('keuangan') : id === 'monitoring' ? featureOn('monitoring') : true);
   return `
     <nav class="bottom-nav" aria-label="Navigasi utama">
       ${items.map(([id, icoName, lbl]) => `
@@ -2343,6 +2365,7 @@ function render() {
     if (state.tab === 'beranda') main += renderWaliBeranda();
     else if (state.tab === 'tahfidz') main += renderWaliTahfidz();
     else if (state.tab === 'keuangan') main += renderWaliKeuangan();
+    else if (state.tab === 'monitoring') main += (typeof renderWaliMonitoring === 'function' ? renderWaliMonitoring() : '');
     else if (state.tab === 'akun') main += renderWaliAkun();
   }
 
@@ -2468,6 +2491,56 @@ function bindAppEvents() {
       } catch (err) {
         toast(err.message, 'bad');
       }
+    };
+  }
+
+  const certForm = document.getElementById('cert-settings-form');
+  if (certForm) {
+    certForm.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await apiFetch('admin_settings', {
+          method: 'PUT',
+          body: {
+            mon_cert_min_persen: document.getElementById('set-cert-min').value,
+            mon_cert_wali_unduh: document.getElementById('set-cert-wali').checked ? '1' : '0',
+            mon_cert_penandatangan_nama: document.getElementById('set-cert-ttd-nama').value,
+            mon_cert_penandatangan_jabatan: document.getElementById('set-cert-ttd-jabatan').value,
+          },
+        });
+        state.settings = res.settings;
+        toast('Setting sertifikat disimpan.', 'ok');
+        render();
+      } catch (err) {
+        toast(err.message, 'bad');
+      }
+    };
+  }
+
+  /* Pratinjau sertifikat dari kartu setting: dialog yang sama dengan rekap (monCertDialog
+     di monitoring.js), diisi data contoh + nilai form saat ini (termasuk yang belum disimpan). */
+  const certPreviewBtn = document.getElementById('cert-preview-btn');
+  if (certPreviewBtn) {
+    certPreviewBtn.onclick = () => {
+      if (typeof monCertDialog !== 'function') { toast('Modul Monitoring belum termuat. Muat ulang halaman lalu coba lagi.', 'bad'); return; }
+      const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      const ambangRaw = parseFloat(val('set-cert-min'));
+      const ambang = Number.isNaN(ambangRaw) ? 75 : Math.max(0, Math.min(100, Math.round(ambangRaw)));
+      monCertDialog({
+        eligible: true,
+        threshold: ambang,
+        persen: 88,
+        wajib_selesai: 26,
+        wajib_diharapkan: 30,
+        dari: '2026-02-18',
+        sampai: '2026-03-19',
+        program: { nama: 'Monitoring Ramadhan' },
+        santri: { nama_santri: 'Muhammad Contoh', kelas: '7A', nis: '2026001' },
+        nama_pesantren: val('set-nama') || state.settings.nama_pesantren || '',
+        nomor: 'CERT/CONTOH/2026',
+        tanggal_terbit: new Date().toISOString().slice(0, 10),
+        penandatangan: { nama: val('set-cert-ttd-nama'), jabatan: val('set-cert-ttd-jabatan') },
+      });
     };
   }
 
@@ -2734,6 +2807,7 @@ window.switchWaliTab = (tab) => {
   if (state.user?.role === 'admin' && state.previewChild) return;
   if (tab === 'tahfidz' && !featureOn('tahfidz')) return featureOffToast('tahfidz');
   if (tab === 'keuangan' && !featureOn('keuangan')) return featureOffToast('keuangan');
+  if (tab === 'monitoring' && !featureOn('monitoring')) return featureOffToast('monitoring');
   state.tab = tab;
   // Menu Tahfidz/Keuangan di navigasi bawah adalah tombol ke daftar submenu:
   // selalu mendarat di grid submenu (bukan isi submenu yang terakhir dibuka).
@@ -2749,6 +2823,7 @@ window.switchWaliTab = (tab) => {
     loadKeuangan();
   }
   if (tab === 'akun' && !state.keuData['kepulangan']) loadKeuangan('kepulangan');
+  if (tab === 'monitoring' && typeof loadMonMy === 'function') loadMonMy();
 };
 
 window.setTahfidzSub = (sub) => {
@@ -2904,6 +2979,7 @@ window.switchAdminTab = (t) => {
   render();
   if (t === 'sync' && !state.adminSync) loadAdminSync();
   if (t === 'wali') loadAdminWali();
+  if (t === 'monitoring' && typeof loadAdminMon === 'function') loadAdminMon();
 };
 
 window.previewChildPortal = async (childObj) => {
