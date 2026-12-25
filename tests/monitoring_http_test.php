@@ -274,6 +274,7 @@ foreach (($d['santri'] ?? []) as $s) $rekapByName[$s['nama_santri']] = $s;
 check('rekap default: periode hari ini, 1 hari berlaku, 2 santri', $c === 200 && ($d['dari'] ?? '') === $today && ($d['sampai'] ?? '') === $today && ($d['jumlah_hari'] ?? -1) === 1 && ($d['hari_berlaku'] ?? -1) === 1 && count($d['santri'] ?? []) === 2, json_encode([$d['dari'] ?? null, $d['sampai'] ?? null, $d['jumlah_hari'] ?? null, $d['hari_berlaku'] ?? null]));
 check('rekap: santri yang mengisi 3/3 wajib (100%), 1 hari terisi', (($rekapByName['Santri Satu']['wajib_diharapkan'] ?? -1) === 3 && ($rekapByName['Santri Satu']['wajib_selesai'] ?? -1) === 3 && ($rekapByName['Santri Satu']['persen'] ?? -1) === 100 && ($rekapByName['Santri Satu']['hari_terisi'] ?? -1) === 1), json_encode($rekapByName['Santri Satu'] ?? null));
 check('rekap: santri belum mengisi 0/3 (0%)', (($rekapByName['Santri Dua']['wajib_selesai'] ?? -1) === 0 && ($rekapByName['Santri Dua']['persen'] ?? -1) === 0 && ($rekapByName['Santri Dua']['hari_terisi'] ?? -1) === 0), json_encode($rekapByName['Santri Dua'] ?? null));
+check('rekap: cert_* dari total seluruh program (3/93=3%, belum eligible)', (($rekapByName['Santri Satu']['cert_wajib_diharapkan'] ?? -1) === 93 && ($rekapByName['Santri Satu']['cert_wajib_selesai'] ?? -1) === 3 && ($rekapByName['Santri Satu']['cert_persen'] ?? -1) === 3 && ($rekapByName['Santri Satu']['cert_eligible'] ?? null) === false && ($d['cert_dari'] ?? '') === $today && ($d['cert_sampai'] ?? '') === $end), json_encode($rekapByName['Santri Satu'] ?? null) . ' cert_sampai=' . ($d['cert_sampai'] ?? ''));
 [$c, $d] = req('GET', 'mon_rekap', ['program_id' => $pid, 'dari' => $today, 'sampai' => $today], null, $adm);
 check('rekap rentang eksplisit satu hari tetap sama', $c === 200 && count($d['santri'] ?? []) === 2);
 
@@ -316,25 +317,41 @@ req('PUT', 'admin_settings', [], ['features' => ['monitoring_grafik' => true]], 
 [$c] = req('GET', 'mon_grafik', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
 check('grafik wali bisa lagi setelah feat dinyalakan', $c === 200);
 
-// Sertifikat: santri >= 75% tugas wajib pada periode berhak; di bawahnya tidak
+// Sertifikat: >= 75% dari TOTAL seluruh tugas program (bukan sampai hari ini).
+// Program utama berjalan hari ini s/d +30 hari (31 hari x 3 tugas = 93); santri
+// yang sempurna hari pertama baru 3/93 = 3% dari total, jadi belum eligible.
 [$c] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1']);
 check('sertifikat tanpa token -> 401', $c === 401, "code=$c");
 [$c] = req('GET', 'mon_certificate', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w2);
 check('sertifikat wali atas anak orang -> 403', $c === 403, "code=$c");
 [$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1'], null, $adm);
-check('sertifikat admin: santri 100% -> eligible', $c === 200 && ($d['eligible'] ?? null) === true && ($d['persen'] ?? -1) === 100 && ($d['wajib_selesai'] ?? -1) === 3 && ($d['wajib_diharapkan'] ?? -1) === 3 && ($d['threshold'] ?? -1) === 75, "code=$c " . json_encode($d));
+check('sertifikat admin: sempurna hari pertama tapi baru 3% dari total program -> tidak eligible', $c === 200 && ($d['eligible'] ?? null) === false && ($d['persen'] ?? -1) === 3 && ($d['wajib_selesai'] ?? -1) === 3 && ($d['wajib_diharapkan'] ?? -1) === 93 && ($d['threshold'] ?? -1) === 75 && ($d['sampai'] ?? '') === $end, "code=$c " . json_encode($d));
 $certNomor = $d['nomor'] ?? '';
 check('sertifikat: nomor terbit', is_string($certNomor) && strpos($certNomor, 'CERT/') === 0, (string)$certNomor);
+[$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1', 'dari' => $today, 'sampai' => $today], null, $adm);
+check('sertifikat: parameter dari/sampai terpotong diabaikan server (tetap 3% dari total)', $c === 200 && ($d['eligible'] ?? null) === false && ($d['persen'] ?? -1) === 3 && ($d['wajib_diharapkan'] ?? -1) === 93 && ($d['sampai'] ?? '') === $end, "code=$c " . json_encode($d));
 [$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t2'], null, $adm);
 check('sertifikat admin: santri 0% -> tidak eligible', $c === 200 && ($d['eligible'] ?? null) === false && ($d['persen'] ?? -1) === 0, "code=$c " . json_encode($d));
 [$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
-check('sertifikat wali pemilik -> eligible', $c === 200 && ($d['eligible'] ?? null) === true, "code=$c " . json_encode($d));
+check('sertifikat wali pemilik (program berjalan) -> 200 tidak eligible', $c === 200 && ($d['eligible'] ?? null) === false && ($d['persen'] ?? -1) === 3, "code=$c " . json_encode($d));
 [$c] = req('GET', 'mon_certificate', ['program_id' => $pid], null, $adm);
 check('sertifikat admin tanpa santri_key -> 400', $c === 400, "code=$c");
 [$c] = req('GET', 'mon_certificate', ['program_id' => 'prg_tidak_ada', 'santri_key' => 'th_t1'], null, $adm);
 check('sertifikat program tidak ada -> 404', $c === 404, "code=$c");
 [$c] = req('POST', 'mon_certificate', ['program_id' => $pid, 'santri_key' => 'th_t1'], [], $adm);
 check('sertifikat POST -> 405', $c === 405, "code=$c");
+
+// Program satu hari yang tuntas hari itu juga: 100% dari total seluruh program -> eligible
+[$c, $d] = req('POST', 'mon_programs', [], ['nama' => 'Program Sehari', 'tanggal_mulai' => $today, 'tanggal_selesai' => $today, 'status' => 'aktif'], $adm);
+$pidSingkat = $d['id'] ?? '';
+check('buat program sehari untuk sertifikat tuntas', $c === 200 && $pidSingkat !== '', "code=$c " . json_encode($d));
+[$c, $d] = req('POST', 'mon_program_tasks', [], ['program_id' => $pidSingkat, 'task_master_id' => $m1], $adm);
+$ptSingkat = $d['id'] ?? '';
+[$c, $d] = req('POST', 'mon_enroll', [], ['program_id' => $pidSingkat, 'mode' => 'ids', 'child_ids' => ['chd_t1']], $adm);
+[$c] = req('POST', 'mon_submit', ['child_id' => 'chd_t1'], ['program_task_id' => $ptSingkat, 'tanggal' => $today, 'nilai' => true], $w1);
+check('wali kirim tugas program sehari', $c === 200, "code=$c");
+[$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pidSingkat, 'santri_key' => 'th_t1'], null, $adm);
+check('sertifikat program tuntas 1/1=100% dari total -> eligible', $c === 200 && ($d['eligible'] ?? null) === true && ($d['persen'] ?? -1) === 100 && ($d['wajib_selesai'] ?? -1) === 1 && ($d['wajib_diharapkan'] ?? -1) === 1, "code=$c " . json_encode($d));
 
 // Setting sertifikat: ambang % dari Pengaturan (admin_settings)
 [$c] = req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '101'], $adm);
@@ -357,7 +374,7 @@ check('admin tetap bisa terbitkan saat wali mati', $c === 200 && !empty($d['elig
 // Kembalikan default (ambang 75, wali boleh) agar sisa suite tidak terpengaruh
 req('PUT', 'admin_settings', [], ['mon_cert_min_persen' => '75', 'mon_cert_wali_unduh' => '1'], $adm);
 [$c, $d] = req('GET', 'mon_certificate', ['program_id' => $pid, 'child_id' => 'chd_t1'], null, $w1);
-check('wali bisa lagi setelah setting dikembalikan', $c === 200 && !empty($d['eligible']));
+check('wali bisa lagi setelah setting dikembalikan (program berjalan tetap belum eligible)', $c === 200 && ($d['eligible'] ?? null) === false, "code=$c " . json_encode($d));
 
 // Perubahan konfigurasi tidak boleh mengubah log lama
 [$c, $d] = req('POST', 'mon_program_tasks', [], ['program_id' => $pid, 'task_master_id' => $m2, 'target' => 10, 'satuan' => 'halaman', 'berlaku_mulai' => date('Y-m-d', strtotime('+1 day'))], $adm);

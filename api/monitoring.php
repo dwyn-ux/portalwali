@@ -577,12 +577,40 @@ function monRekapApi(string $method): void {
         if ($ids) { $expected[$tgl] = $ids; $totalExpected += count($ids); }
     }
 
+    // Capaian sertifikat dihitung dari TOTAL seluruh tugas program (bukan rentang
+    // rekap ini dan bukan hanya sampai hari ini), supaya kolom Sertifikat tidak
+    // lolos hanya karena sempurna di beberapa hari pertama.
+    $certDari = $program['tanggal_mulai'];
+    $certSampai = $program['tanggal_selesai'];
+    $certJumlahHari = (int)round((strtotime($certSampai) - strtotime($certDari)) / 86400) + 1;
+    $ambang = monCertThreshold();
+    $st = $pdo->prepare('SELECT santri_key, program_task_id, tanggal FROM monitoring_logs WHERE program_id = ? AND tanggal >= ? AND tanggal <= ?');
+    $st->execute([$pid, $certDari, $certSampai]);
+    $doneCert = [];
+    foreach ($st->fetchAll() as $r) $doneCert[$r['santri_key']][$r['tanggal']][$r['program_task_id']] = true;
+    $expectedCert = [];
+    $totalExpectedCert = 0;
+    for ($i = 0; $i < $certJumlahHari; $i++) {
+        $tgl = date('Y-m-d', strtotime($certDari . ' +' . $i . ' day'));
+        $ids = [];
+        foreach ($taskIds as $tid) {
+            $sch = monEffectiveSchedule($tid, $tgl);
+            if ($sch && (int)$sch['wajib'] === 1 && $sch['frekuensi'] === 'harian') $ids[] = $tid;
+        }
+        if ($ids) { $expectedCert[$tgl] = $ids; $totalExpectedCert += count($ids); }
+    }
+
     $santri = [];
     foreach ($peserta as $p) {
         $selesai = 0;
         foreach ($expected as $tgl => $ids) {
             foreach ($ids as $tid) { if (!empty($done[$p['santri_key']][$tgl][$tid])) $selesai++; }
         }
+        $selesaiCert = 0;
+        foreach ($expectedCert as $tgl => $ids) {
+            foreach ($ids as $tid) { if (!empty($doneCert[$p['santri_key']][$tgl][$tid])) $selesaiCert++; }
+        }
+        $certPersen = $totalExpectedCert > 0 ? (int)round($selesaiCert * 100 / $totalExpectedCert) : 0;
         $hariTerisi = isset($done[$p['santri_key']]) ? count($done[$p['santri_key']]) : 0;
         $santri[] = [
             'santri_key' => $p['santri_key'],
@@ -592,6 +620,10 @@ function monRekapApi(string $method): void {
             'wajib_diharapkan' => $totalExpected,
             'wajib_selesai' => $selesai,
             'persen' => $totalExpected > 0 ? (int)round($selesai * 100 / $totalExpected) : 0,
+            'cert_wajib_diharapkan' => $totalExpectedCert,
+            'cert_wajib_selesai' => $selesaiCert,
+            'cert_persen' => $certPersen,
+            'cert_eligible' => $totalExpectedCert > 0 && $certPersen >= $ambang,
         ];
     }
 
@@ -601,8 +633,10 @@ function monRekapApi(string $method): void {
         'sampai' => $sampai,
         'jumlah_hari' => $jumlahHari,
         'hari_berlaku' => count($expected),
+        'cert_dari' => $certDari,
+        'cert_sampai' => $certSampai,
         'catatan' => 'Hanya tugas wajib berfrekuensi harian yang dihitung.',
-        'threshold' => monCertThreshold(),
+        'threshold' => $ambang,
         'santri' => $santri,
     ]);
 }
@@ -848,7 +882,9 @@ function monMyApi(string $method): void {
         }
         $p['tugas'] = $tasks;
         $p['progres'] = ['wajib_total' => $wajibTotal, 'wajib_selesai' => $wajibSelesai, 'persen' => $wajibTotal > 0 ? (int)round($wajibSelesai * 100 / $wajibTotal) : 0];
-        $certSampai = min($today, $p['tanggal_selesai']);
+        // Sertifikat dinilai dari TOTAL seluruh tugas program (s/d tanggal_selesai),
+        // bukan hanya sampai hari ini — agar di awal program tidak langsung lolos 75%.
+        $certSampai = $p['tanggal_selesai'];
         $progStats = monCalcStudentProgress($pdo, $p, $skey, $p['tanggal_mulai'], $certSampai);
         $ambang = monCertThreshold();
         $p['sertifikat'] = [
@@ -1095,7 +1131,9 @@ function monCertWaliBolehUnduh(): bool {
 }
 
 /* Hitung capaian tugas wajib harian santri secara akumulatif selama rentang [$dari, $sampai]
- * dalam periode program (bukan harian), dipakai bersama oleh mon_my dan mon_certificate. */
+ * dalam periode program (bukan harian), dipakai bersama oleh mon_my dan mon_certificate.
+ * Untuk sertifikat, pemanggil wajib memakai rentang SELURUH program
+ * (tanggal_mulai s/d tanggal_selesai) sebagai penyebut — bukan sampai hari ini. */
 function monCalcStudentProgress(PDO $pdo, array $program, string $skey, string $dari, string $sampai): array {
     if ($sampai < $dari) {
         return ['selesai' => 0, 'diharapkan' => 0, 'persen' => 0, 'hari_terisi' => 0, 'hari_berlaku' => 0];
@@ -1135,9 +1173,12 @@ function monCalcStudentProgress(PDO $pdo, array $program, string $skey, string $
     ];
 }
 
-/* ---------------- SERTIFIKAT (pencapaian tugas wajib harian pada periode >= ambang setting, default 75%) ----------------
+/* ---------------- SERTIFIKAT (pencapaian tugas wajib harian >= ambang setting, default 75%) ----------------
  * Admin: params program_id + santri_key (atau child_id). Wali: program_id + child_id miliknya,
- * hanya bila setting mon_cert_wali_unduh aktif. Hitungan sama persis dengan mon_rekap. */
+ * hanya bila setting mon_cert_wali_unduh aktif. Ambang dinilai dari TOTAL seluruh tugas
+ * program (tanggal_mulai s/d tanggal_selesai), bukan dari tugas sampai hari ini —
+ * parameter dari/sampai dari klien sengaja diabaikan agar sertifikat tidak bisa
+ * lolos hanya karena sempurna di beberapa hari pertama program. */
 function monCertificateApi(string $method): void {
     if ($method !== 'GET') err('Method not allowed', 405);
     $u = requireAuth();
@@ -1172,15 +1213,13 @@ function monCertificateApi(string $method): void {
     $peserta = $st->fetch();
     if (!$peserta) err('Santri tidak terdaftar aktif pada program ini.', 404);
 
-    $today = date('Y-m-d');
-    $dari = trim((string)($_GET['dari'] ?? ''));
-    $sampai = trim((string)($_GET['sampai'] ?? ''));
-    if ($dari === '') $dari = $program['tanggal_mulai'];
-    if ($sampai === '') $sampai = min($today, $program['tanggal_selesai']);
-    if (!monDate($dari) || !monDate($sampai)) err('Tanggal tidak valid (format YYYY-MM-DD).', 400);
-    if ($sampai < $dari) err('Tanggal sampai tidak boleh sebelum tanggal dari.', 400);
+    // Selalu seluruh program: penyebutnya total tugas wajib harian dari
+    // tanggal_mulai s/d tanggal_selesai. (Dulu sampai = hari ini, sehingga
+    // program 14 hari yang sempurna 6 hari pertama sudah 100%/lolos.)
+    $dari = $program['tanggal_mulai'];
+    $sampai = $program['tanggal_selesai'];
     $jumlahHari = (int)round((strtotime($sampai) - strtotime($dari)) / 86400) + 1;
-    if ($jumlahHari > 92) err('Rentang maksimal 92 hari.', 400);
+    if ($jumlahHari > 730) err('Rentang program melebihi 730 hari.', 400);
 
     $stats = monCalcStudentProgress($pdo, $program, $skey, $dari, $sampai);
     $settings = getAppSettings();
